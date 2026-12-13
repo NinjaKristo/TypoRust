@@ -7,7 +7,7 @@ and `examples/batch_real.rs`.
 ## Status
 
 Working native Windows x64 app (`dist\TypoRust-0.1.0-windows-x64.zip`,
-SHA-256 `3F25A50591AE6179AB3DC6A3DD87FB69020D4FF722B1863C3AAF2243C2DFFB6C`, exe 12.2 MB, portable).
+SHA-256 `9AACAD2535E30C5A2CC6F56E7B4BDB30C580C726BDC23EF51B8A788586D737DA`, exe 12.2 MB, portable).
 Not published, pushed or committed. The Git repo is initialised but has no commits.
 
 ## Automated tests — `cargo test`: 26 integration + 5 layout + 1 grouping unit tests passed, 0 failed
