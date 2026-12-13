@@ -1,0 +1,190 @@
+<h1 align="center">
+  <img src="assets/icon.png" width="120" alt="TypoRust icon" align="center">
+  &nbsp;TypoRust
+</h1>
+
+<p align="center"><b>A fast, offline font browser for Windows: the fonts are the interface.</b></p>
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/1-cards-light.png"><img src="docs/screenshots/1-cards-light.png" width="300" alt="Cards view, light theme, custom text"></a><br><sub>Cards · light · custom text</sub></td>
+    <td align="center"><a href="docs/screenshots/2-list-light.png"><img src="docs/screenshots/2-list-light.png" width="300" alt="List view, all fonts"></a><br><sub>List · all fonts</sub></td>
+    <td align="center"><a href="docs/screenshots/3-categories.png"><img src="docs/screenshots/3-categories.png" width="300" alt="Categories view"></a><br><sub>Categories</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/4-cards-dark.png"><img src="docs/screenshots/4-cards-dark.png" width="300" alt="Cards view, dark theme"></a><br><sub>Cards · dark</sub></td>
+    <td align="center"><a href="docs/screenshots/5-settings.png"><img src="docs/screenshots/5-settings.png" width="300" alt="Settings with colour wheel"></a><br><sub>Settings · colour wheel</sub></td>
+    <td></td>
+  </tr>
+</table>
+
+## Highlights
+
+- **Three views:** Cards (each font family in one card, bricklayer layout),
+  List (dense specimen grid) and Categories (a sample card per category).
+  Switch with Shift+1 / Shift+2 / Shift+3.
+- **Real specimens:** every typeface is drawn with its own font file; type
+  your own preview text, and missing characters are outlined in red.
+- **View a folder or .zip without installing it**, then click, Shift+click or
+  click a family name to mark typefaces, and **batch-install** the marked ones
+  (per user, after you confirm). Ctrl+Z / Ctrl+Y undo and redo marking; marks
+  survive restarts.
+- **Shortcuts:** `-` / `=` font size, Shift+`-` / Shift+`=` columns,
+  Ctrl+Shift+\ hide names, Ctrl+F search, arrows to move, Enter for details,
+  Ctrl+C copy name, Backspace back to Categories. Changeable in Settings.
+- **Your colours:** page, card, card line and toolbar colours with a colour
+  wheel and screen eyedropper; separate light and dark themes.
+- **Search** by font family, typeface, file name, category or tag; automatic
+  categories, optional local AI sorting.
+- **Private and offline:** no telemetry, no network, no account. Read-only
+  except the install you confirm. Portable: one exe.
+
+## Details
+
+- Renders every typeface **with its own font file**. Browsing never installs
+  or registers anything, and no fallback font is shown in its place. Characters a typeface
+  lacks are outlined in red. Symbol and non-Latin typefaces show a sample of
+  glyphs they actually contain, labelled "glyph sample".
+- Indexes installed fonts (Windows and per-user) plus any folders you add,
+  recursively. Supports TTF, OTF, TTC and OTC, including every typeface in a
+  collection file and the named styles of variable fonts. Legacy `.fon` and
+  other unsupported formats are listed as such in Settings.
+- Read-only by default: no uninstall, move, delete or modification of fonts.
+  The single exception is **Install marked fonts** in a temporary view, which
+  you start and confirm yourself (see below).
+- No telemetry, no network access during normal use, no account.
+
+## Use
+
+| Action | How |
+|---|---|
+| Switch view | View selector left of the eye button, or Shift+1 / Shift+2 / Shift+3 (changeable in Settings → Keyboard shortcuts) |
+| Search font family, typeface name, file name, category or tag | Type in **Search** (Ctrl+F) |
+| Change the specimen text | Type in the preview box (applies live) |
+| Category view | Category drop-down. *All fonts* (default) shows everything. *All design fonts* hides system fonts, symbols and unclassified typefaces (Settings → Categories). Tags (slab, rounded, geometric, …) are listed at the bottom. |
+| Density | Columns drop-down (Auto, 1–8; default 3) and the px size control. Keys: `-` / `=` smaller / larger (2 px), Shift+`-` / Shift+`=` one column fewer / more |
+| Hide / show the font names | Eye button left of `...`, or Ctrl+Shift+\ (changeable in Settings → Keyboard shortcuts). Name contrast itself (default 12%) is in Settings → Display |
+| Navigate | Arrow keys, PageUp/PageDown, Home/End; Enter opens details; Ctrl+C copies the name |
+| Details, glyph map, reveal file, copy name, assign category | Right-click a specimen (double-click opens details) |
+| Look at a folder or .zip without adding it | `...` → *Temp view of folder/zip* → Folder… / Zip file…, drag it onto the window, or `TypoRust.exe <folder-or-zip>` |
+| Settings: font sources, categories, theme, order, font-name contrast, AI sorting | `...` → *Settings…* |
+
+Settings and the index are kept in `%LOCALAPPDATA%\TypoRust`. If a file named
+`portable` sits next to `TypoRust.exe`, they are kept in `TypoRust-data\`
+beside it instead. `TYPORUST_DATA` overrides both.
+
+## Views
+
+- **Cards** (default, Shift+1): one card per font family listing all its
+  typefaces. Cards are placed left to right into the shortest column
+  (bricklayer), so lower cards move up and there are no gaps. A family taller
+  than the window continues in a "(continued)" card in the next column.
+  Everything re-flows when the window, size or column count changes, keeping
+  the family at the top in view. Up/Down move within a family, Left/Right
+  jump to the previous/next family.
+- **List** (Shift+2): the dense specimen grid.
+- **Categories** (Shift+3): one equal-size card per category with 5 sample
+  typefaces from different families (Settings → Display). **See other N →**
+  opens the whole category as cards; **Backspace** (or *← Categories*) returns
+  to the overview at the same scroll position.
+
+## Colours
+
+Settings → *Colors and cards*: card line width (0 = no line), and page,
+card, card-line and toolbar colours, each with a colour wheel, brightness
+slider, hex field and a screen **eyedropper** (click anywhere on the screen,
+including other windows; Esc cancels). Light and dark themes keep separate
+colours. Defaults: light theme = light gray page (#F6F6F6) with white cards,
+dark theme = dark gray page (#303030) with black cards, no card line.
+*Default colours* returns to these. *Black page, white cards, no line* sets a high-contrast look (reversed
+in the dark theme). Specimen and name colours adapt automatically to the
+surface they sit on.
+
+## Font sources
+
+Your library is the installed fonts (Windows and per-user, can be switched
+off) plus every folder you add in Settings → Font sources. Folders are
+searched recursively and only read.
+
+## Temporary view and installing
+
+A temporary view shows only the fonts in one folder or .zip, without adding
+them to your library. Zips are read in memory; nothing is extracted. Fonts
+already installed on this PC are labelled "already installed".
+
+The bar under the toolbar shows the full path of the folder or zip followed by
+"*A* families / *B* files" (hover it for the typeface count). **Mark for install** is on by default: a
+click marks or unmarks that typeface (highlighted), **Shift+click** marks
+everything between the last click and this one, clicking a family's name at
+the top of its card marks all its typefaces (click again to unmark them), and Space toggles the selected
+one. **Ctrl+Z / Ctrl+Y** (or Ctrl+Shift+Z) undo and redo marking. Marks are
+saved per folder/zip and survive view changes and restarts; if the app is
+closed with a temporary view open, it reopens it at the next start.
+
+Fonts that put the style into the family name (for example "4114 Blaster
+Italic" and "4114 Blaster Condensed") are grouped under one card by name
+("4114 Blaster"), in the library as well as in temporary views.
+
+**Install N marked…**
+lists the files and asks before doing anything. Installation is per-user (no
+administrator rights): files are copied to
+`%LOCALAPPDATA%\Microsoft\Windows\Fonts` and registered under
+`HKCU\…\Fonts`, exactly like Windows' own "Install". Originals are never
+changed. Uninstall through Windows Settings → Personalization → Fonts.
+
+## Categories
+
+Origin and appearance are separate. **Origin** (Windows system / installed /
+external folder / unknown) comes from location, registry registration and a
+list of known Windows families. A font is never called a system font just
+because it is installed. **Appearance** comes from, in order of precedence:
+
+1. your manual assignment (always wins, survives rescans);
+2. deterministic metadata for symbols/icons (cmap + declared PANOSE/OS/2
+   class), non-Latin typefaces (Unicode script coverage) and monospace (fixed
+   pitch). AI never overrides these;
+3. an optional local vision model's answer, applied automatically only when
+   "Apply AI results automatically" is on and the model is at least the set
+   percentage sure (default 75%); otherwise it stays a suggestion you can
+   Accept or Reject;
+4. PANOSE / OS/2 family class rules;
+5. otherwise *Unclassified*.
+
+Categories are deliberately broad (Serif, Sans Serif, Monospace, Script &
+Handwritten, Display & Decorative, Symbols, Non-Latin). Finer distinctions
+are **tags** (slab, rounded, geometric, humanist, condensed, high contrast,
+blackletter, handwritten, …) from metadata and the AI model. Tags are
+searchable and appear as views at the bottom of the category menu.
+Categories can be renamed, created, merged and included in or excluded from
+*All design fonts*; changes are saved immediately.
+
+## Optional local classification
+
+Settings → *Automatic sorting with a local AI model*. The section contains a
+step-by-step guide:
+
+1. Choose Ollama (`127.0.0.1:11434`), LM Studio (`127.0.0.1:1234`) or an
+   explicitly configured OpenAI-compatible endpoint, then **Discover models**
+   (only image-capable models are listed).
+2. **Test with one font** sends Georgia and shows the answer and what would
+   happen with it. Nothing is saved.
+3. **Try on 12 unclassified fonts** runs a small batch; the results table
+   shows each font's sample, where it goes, its tags, and whether the result
+   was applied or kept as a suggestion.
+4. **Sort all N unclassified fonts** runs in the background (pause, resume,
+   cancel; an interrupted run continues where it stopped).
+5. Review: **Accept** makes a suggestion your permanent manual choice,
+   **Reject** discards it. **Clear AI results…** deletes all AI answers.
+
+Every button has a tooltip saying what it does and how permanent it is.
+AI results live only in TypoRust's index; font files are never changed.
+
+The models measured on this machine are useful but imperfect, and their
+self-reported confidence is not calibrated (see PROGRESS.md). Treat AI
+results as suggestions, review them, and use manual assignment where it
+matters.
+
+## Build
+
+See [BUILD.md](BUILD.md). License: MIT ([LICENSE](LICENSE)); dependencies in
+[THIRD_PARTY.md](THIRD_PARTY.md).

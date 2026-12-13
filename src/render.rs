@@ -1,0 +1,354 @@
+//! Rasterization of specimens with the actual face, never a fallback.
+//!
+//! Text is shaped and scaled by `swash` straight from the font file's bytes,
+//! so fonts never need to be installed or registered with the OS or with the
+//! UI toolkit. Characters the face does not map are recorded as "missing"
+//! rectangles so the UI can mark them visibly instead of substituting.
+
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use swash::scale::{image::Content, Render, ScaleContext, Source, StrikeWith};
+use swash::shape::{Direction, ShapeContext};
+use swash::text::{Codepoint, Script};
+use swash::zeno::Format;
+use swash::FontRef;
+
+/// Byte-budgeted LRU cache of font file contents.
+pub struct FontStore {
+    /// In-memory fonts (temporary view, zip members); never evicted.
+    pinned: HashMap<PathBuf, Arc<Vec<u8>>>,
+    files: HashMap<PathBuf, Arc<Vec<u8>>>,
+    order: VecDeque<PathBuf>,
+    bytes: usize,
+    budget: usize,
+}
+
+impl FontStore {
+    pub fn new(budget: usize) -> Self {
+        Self { pinned: HashMap::new(), files: HashMap::new(), order: VecDeque::new(), bytes: 0, budget }
+    }
+
+    pub fn pin(&mut self, path: PathBuf, data: Arc<Vec<u8>>) {
+        self.pinned.insert(path, data);
+    }
+
+    pub fn unpin_all(&mut self) {
+        self.pinned.clear();
+    }
+
+    pub fn get(&mut self, path: &Path) -> Option<Arc<Vec<u8>>> {
+        if let Some(d) = self.pinned.get(path) {
+            return Some(d.clone());
+        }
+        if let Some(d) = self.files.get(path) {
+            let d = d.clone();
+            if let Some(pos) = self.order.iter().position(|p| p == path) {
+                let p = self.order.remove(pos).unwrap();
+                self.order.push_back(p);
+            }
+            return Some(d);
+        }
+        let data = Arc::new(std::fs::read(path).ok()?);
+        self.bytes += data.len();
+        self.files.insert(path.to_path_buf(), data.clone());
+        self.order.push_back(path.to_path_buf());
+        while self.bytes > self.budget && self.order.len() > 1 {
+            if let Some(old) = self.order.pop_front() {
+                if let Some(d) = self.files.remove(&old) {
+                    self.bytes -= d.len();
+                }
+            }
+        }
+        Some(data)
+    }
+}
+
+/// A rendered single line of text.
+#[derive(Debug, Clone, Default)]
+pub struct LineImage {
+    pub width: usize,
+    pub height: usize,
+    /// Straight (unpremultiplied) RGBA. Outline glyphs are white with alpha
+    /// so the UI can tint them; colour glyphs keep their colours.
+    pub rgba: Vec<u8>,
+    /// Pixel rectangles `[x, y, w, h]` where the face has no glyph.
+    pub missing: Vec<[f32; 4]>,
+    /// Fraction of the requested characters that the face maps.
+    pub coverage: f32,
+    /// True if the face's own glyph sample was shown instead of the text.
+    pub used_sample: bool,
+    /// The text that was actually drawn.
+    pub drawn: String,
+    /// True if the line was cut at `max_width`.
+    pub clipped: bool,
+}
+
+pub struct Renderer {
+    shape: ShapeContext,
+    scale: ScaleContext,
+}
+
+impl Default for Renderer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Options for one specimen line.
+pub struct LineSpec<'a> {
+    pub text: &'a str,
+    /// Characters guaranteed to exist in the face; drawn instead of `text`
+    /// when most of `text` is unsupported (symbol / non-Latin faces).
+    pub sample: &'a str,
+    pub px: f32,
+    pub max_width: usize,
+    pub coords: &'a [i16],
+}
+
+impl Renderer {
+    pub fn new() -> Self {
+        Self { shape: ShapeContext::new(), scale: ScaleContext::new() }
+    }
+
+    /// Render one line in face `face_index` of `data`.
+    pub fn line(&mut self, data: &[u8], face_index: u32, spec: &LineSpec) -> Option<LineImage> {
+        let font = FontRef::from_index(data, face_index as usize)?;
+        let coverage = crate::fontmeta::text_coverage(&font, spec.text);
+        let (text, used_sample) = if coverage < 0.5 && !spec.sample.is_empty() {
+            (spec.sample, true)
+        } else {
+            (spec.text, false)
+        };
+        let px = spec.px.max(2.0);
+        let height = (px * 1.45).ceil() as usize;
+        let m = font.metrics(spec.coords).scale(px);
+        let baseline = m.ascent.clamp(px * 0.8, px * 1.1).round();
+
+        // Shape.
+        struct G {
+            id: u16,
+            x: f32,
+            y: f32,
+            adv: f32,
+        }
+        let mut glyphs: Vec<G> = Vec::new();
+        let mut pen = 0.0f32;
+        for (run, script, rtl) in script_runs(text, para_rtl(text)) {
+            let mut shaper = self
+                .shape
+                .builder(font)
+                .script(script)
+                .direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight })
+                .size(px)
+                .normalized_coords(spec.coords.iter().copied())
+                .build();
+            shaper.add_str(&run);
+            shaper.shape_with(|cluster| {
+                for g in cluster.glyphs {
+                    glyphs.push(G { id: g.id, x: pen + g.x, y: g.y, adv: g.advance });
+                    pen += g.advance;
+                }
+            });
+        }
+        let total_w = pen.ceil().max(1.0) as usize + 2;
+        let width = total_w.min(spec.max_width.max(1));
+        let mut img = LineImage {
+            width,
+            height,
+            rgba: vec![0u8; width * height * 4],
+            missing: Vec::new(),
+            coverage,
+            used_sample,
+            drawn: text.to_string(),
+            clipped: total_w > width,
+        };
+
+        let mut scaler = self
+            .scale
+            .builder(font)
+            .size(px)
+            .hint(false)
+            .normalized_coords(spec.coords.iter().copied())
+            .build();
+        let sources = [
+            Source::ColorOutline(0),
+            Source::ColorBitmap(StrikeWith::BestFit),
+            Source::Outline,
+            Source::Bitmap(StrikeWith::BestFit),
+        ];
+        let mut render = Render::new(&sources);
+        render.format(Format::Alpha);
+        for g in &glyphs {
+            if g.x >= width as f32 {
+                break;
+            }
+            if g.id == 0 {
+                let w = g.adv.max(px * 0.5);
+                img.missing.push([g.x + 1.0, baseline - px * 0.68, (w - 2.0).max(2.0), px * 0.68]);
+                continue;
+            }
+            let fx = g.x.fract();
+            render.offset(swash::zeno::Vector::new(fx, 0.0));
+            let Some(gi) = render.render(&mut scaler, g.id) else { continue };
+            let ox = g.x.floor() as i32 + gi.placement.left;
+            let oy = (baseline - g.y).round() as i32 - gi.placement.top;
+            blit(&mut img, &gi.data, gi.content, gi.placement.width as usize, gi.placement.height as usize, ox, oy);
+        }
+        Some(img)
+    }
+}
+
+fn blit(img: &mut LineImage, data: &[u8], content: Content, w: usize, h: usize, ox: i32, oy: i32) {
+    for y in 0..h {
+        let ty = oy + y as i32;
+        if ty < 0 || ty >= img.height as i32 {
+            continue;
+        }
+        for x in 0..w {
+            let tx = ox + x as i32;
+            if tx < 0 || tx >= img.width as i32 {
+                continue;
+            }
+            let di = (ty as usize * img.width + tx as usize) * 4;
+            match content {
+                Content::Mask => {
+                    let a = data[y * w + x];
+                    if a == 0 {
+                        continue;
+                    }
+                    // White ink; combine alpha with "over".
+                    let da = img.rgba[di + 3] as u32;
+                    let na = a as u32 + da * (255 - a as u32) / 255;
+                    let mix = |dst: u8| -> u8 {
+                        if na == 0 {
+                            return 0;
+                        }
+                        ((255 * a as u32 + dst as u32 * da * (255 - a as u32) / 255) / na) as u8
+                    };
+                    img.rgba[di] = mix(img.rgba[di]);
+                    img.rgba[di + 1] = mix(img.rgba[di + 1]);
+                    img.rgba[di + 2] = mix(img.rgba[di + 2]);
+                    img.rgba[di + 3] = na.min(255) as u8;
+                }
+                Content::Color | Content::SubpixelMask => {
+                    let si = (y * w + x) * 4;
+                    let (r, g, b, a) = (data[si], data[si + 1], data[si + 2], data[si + 3]);
+                    if a == 0 {
+                        continue;
+                    }
+                    // swash colour output is premultiplied.
+                    let da = img.rgba[di + 3] as u32;
+                    let inv = 255 - a as u32;
+                    let na = a as u32 + da * inv / 255;
+                    for (c, s) in [(0usize, r), (1, g), (2, b)] {
+                        let dst_p = img.rgba[di + c] as u32 * da / 255;
+                        let out_p = s as u32 + dst_p * inv / 255;
+                        img.rgba[di + c] = if na == 0 { 0 } else { (out_p * 255 / na).min(255) as u8 };
+                    }
+                    img.rgba[di + 3] = na.min(255) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// Standardised classification specimen: black glyphs on white, no names.
+/// Returns PNG bytes.
+pub fn specimen_png(data: &[u8], face_index: u32, coords: &[i16], sample: &str, latin_ok: bool) -> Option<Vec<u8>> {
+    const LINES_LATIN: [&str; 3] = ["Aa Bb Gg Qq Rr", "Hamburgefonstiv", "0123456789 & @"];
+    let lines: Vec<String> = if latin_ok {
+        LINES_LATIN.iter().map(|s| s.to_string()).collect()
+    } else {
+        let chars: Vec<char> = sample.chars().collect();
+        chars.chunks(12).take(3).map(|c| c.iter().collect()).collect()
+    };
+    let mut r = Renderer::new();
+    let px = 64.0;
+    let pad = 24usize;
+    let mut rendered = Vec::new();
+    for l in &lines {
+        let li = r.line(data, face_index, &LineSpec { text: l, sample: "", px, max_width: 1400, coords })?;
+        rendered.push(li);
+    }
+    let w = rendered.iter().map(|l| l.width).max().unwrap_or(1) + pad * 2;
+    let h = rendered.iter().map(|l| l.height).sum::<usize>() + pad * 2;
+    let mut gray = vec![255u8; w * h];
+    let mut y0 = pad;
+    for li in &rendered {
+        for y in 0..li.height {
+            for x in 0..li.width {
+                let s = &li.rgba[(y * li.width + x) * 4..][..4];
+                let a = s[3] as u32;
+                // Luminance of the glyph colour; outline glyphs are white ink -> black on paper.
+                let lum = if s[0] == 255 && s[1] == 255 && s[2] == 255 {
+                    0
+                } else {
+                    (s[0] as u32 * 3 + s[1] as u32 * 6 + s[2] as u32) / 10
+                };
+                let v = (255 * (255 - a) + lum * a) / 255;
+                gray[(y0 + y) * w + pad + x] = v as u8;
+            }
+        }
+        y0 += li.height;
+    }
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut wr = enc.write_header().ok()?;
+        wr.write_image_data(&gray).ok()?;
+    }
+    Some(out)
+}
+
+fn is_rtl_script(s: Script) -> bool {
+    matches!(
+        s,
+        Script::Arabic | Script::Hebrew | Script::Syriac | Script::Thaana | Script::Nko
+            | Script::Samaritan | Script::Mandaic | Script::Adlam
+    )
+}
+
+/// Paragraph direction from the first strongly-directional character.
+fn para_rtl(text: &str) -> bool {
+    text.chars()
+        .map(|c| c.script())
+        .find(|s| !matches!(s, Script::Common | Script::Inherited | Script::Unknown))
+        .map(is_rtl_script)
+        .unwrap_or(false)
+}
+
+/// Split text into runs of one script (neutral characters join the current
+/// run) and return them in visual order. This is a simplified bidi model that
+/// is adequate for single-line specimens.
+fn script_runs(text: &str, rtl_para: bool) -> Vec<(String, Script, bool)> {
+    let mut runs: Vec<(String, Script, bool)> = Vec::new();
+    for c in text.chars() {
+        let sc = c.script();
+        let neutral = matches!(sc, Script::Common | Script::Inherited | Script::Unknown);
+        match runs.last_mut() {
+            Some((r, s, _)) if neutral || *s == sc => r.push(c),
+            Some((r, s, rtl)) if matches!(*s, Script::Common | Script::Inherited | Script::Unknown) => {
+                r.push(c);
+                *s = sc;
+                *rtl = is_rtl_script(sc);
+            }
+            _ => runs.push((c.to_string(), sc, is_rtl_script(sc))),
+        }
+    }
+    if runs.is_empty() {
+        return runs;
+    }
+    for r in &mut runs {
+        if matches!(r.1, Script::Common | Script::Inherited | Script::Unknown) {
+            r.1 = Script::Latin;
+            r.2 = rtl_para;
+        }
+    }
+    if rtl_para {
+        runs.reverse();
+    }
+    runs
+}

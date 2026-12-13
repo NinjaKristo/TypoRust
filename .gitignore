@@ -1,0 +1,12 @@
+/target
+/dist
+*.png
+!docs/screenshots/*.png
+# Reverse-engineering artifacts never belong in the repository or release.
+/analysis
+/rea-artifacts
+vision_probe_specimen.png
+!assets/icon.png
+# Local-only: original build prompt and analysis-setup notes.
+/START.md
+/docs/REA_FINDINGS.md

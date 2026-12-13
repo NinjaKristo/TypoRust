@@ -1,0 +1,42 @@
+[package]
+name = "typorust"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Minimal, dense, offline font specimen browser for Windows"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "TypoRust"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "persistence"] }
+egui = { version = "0.38", default-features = false }
+swash = "0.2"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+blake3 = "1"
+walkdir = "2.5"
+rfd = "0.16"
+ureq = { version = "3", default-features = false, features = ["json"] }
+png = "0.18"
+base64 = "0.22"
+dirs = "6"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
