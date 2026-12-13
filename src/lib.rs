@@ -2,6 +2,7 @@
 pub mod classify;
 pub mod db;
 pub mod fontmeta;
+pub mod glyphs;
 pub mod install;
 pub mod layout;
 pub mod render;

@@ -26,6 +26,9 @@
   your own preview text, and missing characters are outlined in red.
 - **View/Install fonts in a folder or .zip**  in a temp view mode
 - **Batch Install** select singly, whole font family, or shift click grouping, won't lose your selections.
+- **Glyph viewer** every glyph a typeface really draws (English first, other languages on request): right-click → Glyphs…, Alt+click or Ctrl+G
+- **Preview texts** fox/dog pangram, Lorem ipsum, "Sphinx of black quartz…", plus your own; right-click the preview box. An empty box uses the default.
+- **Reset to last view / default view** right-click any empty space
 - **Custom Shortcuts** customize in settings
 - **Custom colors**
 - **Light/Dark/System themes**
@@ -57,12 +60,14 @@
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Switch view                                                   | top right eye button, or Shift+1 / Shift+2 / Shift+3 (Settings → Keyboard shortcuts)                                                          |
 | Search font family, typeface name, file name, category or tag | Type in**Search** (Ctrl+F)                                                                                                               |
-| Change the preview text                                      | Type in the preview box (applies live)                                                                                                         |
+| Change the preview text                                      | Type in the preview box (applies live). Right-click it for the built-in texts and your own (Settings → Display → Preview texts); empty = default |
 | Category view                                                 | Category drop-down (default 5 fonts shown, change in settings).After selection, backspace goes back to last category                     |
 | Density                                                       | Columns  and the px size control.- + smaller size Shift(- +) # of columns                                                         |
 | Hide / show the font names                                    | Eye button (top right)*or*Ctrl+Shift+\                                                                                                |
 | Navigate                                                      | Arrow keys, PageUp/PageDown, Home/End; Enter opens details; Ctrl+C copies the name                                                             |
-| Details, glyph map, reveal file, copy name, assign category   | Right-click a specimen (double-click opens details)                                                                                            |
+| Glyphs of a typeface                                          | Right-click → *Glyphs…*, Alt+click a specimen, or Ctrl+G. English glyphs first; *Other languages detected* shows the rest |
+| Undo a view change                                            | Right-click empty space → *Reset to last view* (or *Reset to default view*) |
+| Details, reveal file, copy name, assign category              | Right-click a specimen (double-click opens details)                                                                                            |
 | Look at a folder or .zip without adding it                    | `...` → *Temp view of folder/zip* → Folder… / Zip file…  or drag it onto the window, or `TypoRust.exe ` |
 |                                                               |                                                                                                                                                |
 

@@ -506,3 +506,19 @@ fn view_and_colour_settings_defaults_and_roundtrip() {
     old.migrate();
     assert_eq!(old.view, "cards");
 }
+
+#[test]
+fn glyph_viewer_lists_designed_glyphs_only() {
+    use typorust::glyphs;
+    let Some(d) = winfont("arial.ttf") else { return };
+    let set = glyphs::designed(&d, 0, &[]);
+    let eng: String = set.english.iter().filter_map(|g| g.ch).collect();
+    assert!(eng.contains('A') && eng.contains('z') && eng.contains('é') && eng.contains('€'), "{eng}");
+    assert!(set.english.iter().all(|g| g.ch.is_some_and(glyphs::is_english)));
+    // Arial has Greek and Cyrillic: they are "other languages", not English.
+    assert!(set.other.iter().any(|g| g.ch == Some('Ж')));
+    assert!(!eng.contains(' '), "spaces are not shown");
+    let img = glyphs::draw(&mut swash::scale::ScaleContext::new(), &d, 0, &[], set.english[0].id, 64).unwrap();
+    assert_eq!(img.alpha.len(), 64 * 64);
+    assert!(img.alpha.iter().any(|&a| a > 128), "glyph has ink");
+}

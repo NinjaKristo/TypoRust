@@ -51,6 +51,11 @@ impl Default for VisionSettings {
 #[serde(default)]
 pub struct Settings {
     pub preview_text: String,
+    /// Preview texts to choose from (right-click the preview box); the first
+    /// three are built in, the rest are your own.
+    pub preview_texts: Vec<String>,
+    /// Which of `preview_texts` is the default (used when the box is empty).
+    pub default_preview: usize,
     /// 0 = auto-fit, otherwise 1..=8.
     pub columns: u8,
     pub preview_px: f32,
@@ -95,7 +100,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            preview_text: "The quick brown fox jumps over the lazy dog.".into(),
+            preview_text: PREVIEW_TEXTS[0].into(),
+            preview_texts: PREVIEW_TEXTS.iter().map(|t| t.to_string()).collect(),
+            default_preview: 0,
             columns: 3,
             preview_px: 28.0,
             category: "everything".into(),
@@ -119,6 +126,24 @@ impl Default for Settings {
             temp_open: None,
             version: SETTINGS_VERSION,
         }
+    }
+}
+
+/// Built-in preview texts: the classic pangram, Lorem ipsum, and a short pangram.
+pub const PREVIEW_TEXTS: [&str; 3] = [
+    "The quick brown fox jumps over the lazy dog.",
+    "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+    "Sphinx of black quartz, judge my vow.",
+];
+
+impl Settings {
+    /// The default preview text (falls back to the fox pangram).
+    pub fn default_preview_text(&self) -> String {
+        self.preview_texts
+            .get(self.default_preview)
+            .filter(|t| !t.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| PREVIEW_TEXTS[0].into())
     }
 }
 
@@ -201,6 +226,20 @@ impl Settings {
             self.card_line_width = 0.0;
         }
         self.category_card_count = self.category_card_count.clamp(1, 50);
+        // Built-in preview texts always come first; your own follow.
+        let own: Vec<String> = self
+            .preview_texts
+            .iter()
+            .filter(|t| !t.trim().is_empty() && !PREVIEW_TEXTS.contains(&t.as_str()))
+            .cloned()
+            .collect();
+        self.preview_texts = PREVIEW_TEXTS.iter().map(|t| t.to_string()).chain(own).collect();
+        if self.default_preview >= self.preview_texts.len() {
+            self.default_preview = 0;
+        }
+        if self.preview_text.trim().is_empty() {
+            self.preview_text = self.default_preview_text();
+        }
         if self.hide_names_shortcut.trim().is_empty() {
             self.hide_names_shortcut = DEFAULT_HIDE_NAMES_SHORTCUT.into();
         }

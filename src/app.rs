@@ -40,6 +40,7 @@ struct CellCtx {
     frame_start: std::time::Instant,
     cat_list: Vec<(String, String)>,
     temp_info: Option<(HashSet<String>, HashSet<String>)>,
+    has_last_view: bool,
 }
 
 /// Interactions collected while drawing cells.
@@ -410,6 +411,40 @@ pub struct App {
     wheel_state: Option<egui::ecolor::Hsva>,
     /// Eyedropper target and whether the mouse was released since starting.
     eyedrop: Option<(ColorField, bool)>,
+    /// Open glyph viewer window.
+    glyph_view: Option<GlyphView>,
+    /// Earlier views for "Reset to last view" (newest last), the view now
+    /// in effect, and since when the view has been changing.
+    view_hist: Vec<ViewSnap>,
+    view_cur: Option<ViewSnap>,
+    view_changing: Option<std::time::Instant>,
+    /// New custom preview text being typed in Settings.
+    new_preview: String,
+}
+
+/// What "Reset to last view" brings back.
+#[derive(Clone, PartialEq)]
+struct ViewSnap {
+    view: String,
+    columns: u8,
+    px: f32,
+    category: String,
+    sort: Sort,
+    names_hidden: bool,
+}
+
+/// Glyph viewer for one typeface.
+struct GlyphView {
+    title: String,
+    data: Arc<Vec<u8>>,
+    face_index: u32,
+    coords: Vec<i16>,
+    set: typorust::glyphs::GlyphSet,
+    scripts: Vec<String>,
+    show_other: bool,
+    cell: f32,
+    tex: HashMap<(u16, u32), egui::TextureHandle>,
+    scale: swash::scale::ScaleContext,
 }
 
 impl App {
@@ -458,6 +493,11 @@ impl App {
             cats_restore: None,
             editing_color: None,
             wheel_state: None,
+            glyph_view: None,
+            view_hist: Vec::new(),
+            view_cur: None,
+            view_changing: None,
+            new_preview: String::new(),
             eyedrop: None,
         };
         // Save once so migrations are persisted.
@@ -1039,7 +1079,14 @@ impl App {
             ui.add(egui::DragValue::new(&mut self.s.preview_px).range(8.0..=160.0).speed(0.3).suffix(" px"))
                 .on_hover_text("Preview size (drag or type)");
             let w = (ui.available_width() - 66.0 - 112.0 - if self.back.is_some() && self.s.view != "categories" { 100.0 } else { 0.0 }).max(80.0);
-            ui.add(egui::TextEdit::singleline(&mut self.s.preview_text).hint_text("Preview text").desired_width(w));
+            let def = self.s.default_preview_text();
+            let pv = ui
+                .add(egui::TextEdit::singleline(&mut self.s.preview_text).hint_text(def).desired_width(w))
+                .on_hover_text("Preview text. Right-click for other texts; leave it empty for the default.");
+            if pv.lost_focus() && self.s.preview_text.trim().is_empty() {
+                self.s.preview_text = self.s.default_preview_text();
+            }
+            self.preview_menu(&pv);
             let view_name = typorust::settings::VIEWS.iter().find(|v| v.0 == self.s.view).map(|v| v.1).unwrap_or("List");
             let hint: Vec<String> = typorust::settings::VIEWS
                 .iter()
@@ -1287,7 +1334,7 @@ impl App {
         CellCtx {
             ppp,
             spec_h: (self.s.preview_px * 1.45 * ppp).ceil() / ppp,
-            text: self.s.preview_text.clone(),
+            text: if self.s.preview_text.trim().is_empty() { self.s.default_preview_text() } else { self.s.preview_text.clone() },
             px_phys: (self.s.preview_px * ppp).round().max(4.0),
             ink: ink_on(surface),
             label_color: self.label_color_on(surface),
@@ -1297,6 +1344,7 @@ impl App {
             frame_start: std::time::Instant::now(),
             cat_list: self.cats.iter().filter(|c| c.merged_into.is_none()).map(|c| (c.id.clone(), c.name.clone())).collect(),
             temp_info: self.temp.as_ref().map(|t| (t.marks.clone(), t.installed.clone())),
+            has_last_view: !self.view_hist.is_empty(),
         }
     }
 
@@ -1366,7 +1414,7 @@ impl App {
         let has_manual = f.manual.is_some();
         let in_temp = cc.temp_info.is_some();
         resp.context_menu(|ui| {
-            if let Some(a) = face_menu(ui, &cc.cat_list, has_manual, in_temp, marked) {
+            if let Some(a) = face_menu(ui, &cc.cat_list, has_manual, in_temp, marked, cc.has_last_view) {
                 out.menu = Some((key.clone(), a));
             }
         });
@@ -1411,7 +1459,13 @@ impl App {
         }
     }
 
-    fn finish_cells(&mut self, ctx: &egui::Context, out: CellOut) {
+    fn finish_cells(&mut self, ctx: &egui::Context, mut out: CellOut) {
+        if ctx.input(|i| i.modifiers.alt) {
+            if let Some(k) = out.clicked.take() {
+                self.selected = Some(k.clone());
+                self.open_glyphs(&k);
+            }
+        }
         if let Some(k) = out.clicked {
             if self.temp.as_ref().is_some_and(|t| t.mark_mode) {
                 let shift = ctx.input(|i| i.modifiers.shift);
@@ -1722,6 +1776,8 @@ impl App {
             MenuAction::ClearManual => self.set_manual(&k, None),
             MenuAction::Reclassify => self.start_batch(ctx, vec![k], true),
             MenuAction::ToggleMark => self.toggle_mark(&k),
+            MenuAction::Glyphs => self.open_glyphs(&k),
+            MenuAction::View(v) => self.view_action(v),
         }
     }
 
@@ -1798,8 +1854,15 @@ impl App {
         if ctrl_f {
             self.focus_search = true;
         }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::G)) {
+            if let Some(k) = self.selected.clone() {
+                self.open_glyphs(&k);
+            }
+        }
         if esc {
-            if self.details.is_some() {
+            if self.glyph_view.is_some() {
+                self.glyph_view = None;
+            } else if self.details.is_some() {
                 self.details = None;
             } else if self.settings_open {
                 self.settings_open = false;
@@ -1900,6 +1963,305 @@ impl App {
 
     // ------------------------------------------------------------ dialogs
 
+    // ------------------------------------------------------------ views
+
+    fn snap(&self) -> ViewSnap {
+        ViewSnap {
+            view: self.s.view.clone(),
+            columns: self.s.columns,
+            px: self.s.preview_px,
+            category: self.s.category.clone(),
+            sort: self.s.sort,
+            names_hidden: self.s.names_hidden,
+        }
+    }
+
+    fn apply_snap(&mut self, v: ViewSnap) {
+        self.s.view = v.view;
+        self.s.columns = v.columns;
+        self.s.preview_px = v.px;
+        self.s.category = v.category;
+        self.s.sort = v.sort;
+        self.s.names_hidden = v.names_hidden;
+        self.back = None;
+        self.dirty = true;
+        self.scroll_to_selected = true;
+    }
+
+    /// Remember the view before each change. Size and column changes count
+    /// once they have settled for a second, so dragging is one step.
+    fn track_view(&mut self, ctx: &egui::Context) {
+        let now = self.snap();
+        let Some(cur) = &self.view_cur else {
+            self.view_cur = Some(now);
+            return;
+        };
+        if *cur == now {
+            self.view_changing = None;
+            return;
+        }
+        let discrete = cur.view != now.view || cur.category != now.category || cur.sort != now.sort || cur.names_hidden != now.names_hidden;
+        let since = *self.view_changing.get_or_insert_with(std::time::Instant::now);
+        if discrete || since.elapsed() >= std::time::Duration::from_secs(1) {
+            let old = self.view_cur.replace(now).unwrap();
+            self.view_hist.push(old);
+            if self.view_hist.len() > 50 {
+                self.view_hist.remove(0);
+            }
+            self.view_changing = None;
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(1050));
+        }
+    }
+
+    fn view_action(&mut self, a: ViewAct) {
+        match a {
+            ViewAct::Last => {
+                if let Some(v) = self.view_hist.pop() {
+                    self.view_cur = Some(v.clone());
+                    self.view_changing = None;
+                    self.apply_snap(v);
+                }
+            }
+            ViewAct::Default => {
+                let d = Settings::default();
+                self.apply_snap(ViewSnap { view: d.view, columns: d.columns, px: d.preview_px, category: d.category, sort: d.sort, names_hidden: false });
+                self.s.preview_text = self.s.default_preview_text();
+            }
+        }
+    }
+
+    /// Right-click menu for empty space (toolbar, bars, page background).
+    fn bg_menu(&mut self, resp: &egui::Response) {
+        let has_last = !self.view_hist.is_empty();
+        let mut act = None;
+        resp.context_menu(|ui| act = view_menu_items(ui, has_last));
+        if let Some(a) = act {
+            self.view_action(a);
+        }
+    }
+
+    /// Right-click menu of the preview box: pick a preview text.
+    fn preview_menu(&mut self, resp: &egui::Response) {
+        resp.context_menu(|ui| {
+            ui.weak("Preview text");
+            let def = self.s.default_preview;
+            let mut pick = None;
+            for (i, t) in self.s.preview_texts.iter().enumerate() {
+                let mut label: String = t.chars().take(60).collect();
+                if t.chars().count() > 60 {
+                    label.push('…');
+                }
+                if i == def {
+                    label.push_str("   (default)");
+                }
+                if ui.selectable_label(self.s.preview_text == *t, label).clicked() {
+                    pick = Some(t.clone());
+                }
+            }
+            ui.separator();
+            if ui.button("Reset to default text").clicked() {
+                pick = Some(self.s.default_preview_text());
+            }
+            let cur = self.s.preview_text.trim().to_string();
+            if ui
+                .add_enabled(!cur.is_empty() && !self.s.preview_texts.contains(&cur), egui::Button::new("+ Add this text to the list"))
+                .clicked()
+            {
+                self.s.preview_texts.push(cur);
+                ui.close();
+            }
+            if ui.button("Preview texts in Settings…").clicked() {
+                self.settings_open = true;
+                ui.close();
+            }
+            if let Some(t) = pick {
+                self.s.preview_text = t;
+                ui.close();
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ glyphs
+
+    fn open_glyphs(&mut self, k: &FaceKey) {
+        let Some(f) = self.faces.iter().find(|f| &f.key == k).cloned() else { return };
+        let Some(data) = self.store.get(f.path()) else {
+            self.status = format!("Cannot read {}", f.path().display());
+            return;
+        };
+        let set = typorust::glyphs::designed(&data, f.key.face_index, &f.meta.coords);
+        let show_other = set.english.is_empty();
+        let mut title = f.meta.display_name();
+        if title.trim().is_empty() {
+            let p = f.path().display().to_string();
+            title = p.rsplit(|c| c == '/' || c == '\\' || tempview::ZIP_SEP.contains(c)).next().unwrap_or(&p).to_string();
+        }
+        self.glyph_view = Some(GlyphView {
+            title,
+            face_index: f.key.face_index,
+            data,
+            coords: f.meta.coords.clone(),
+            set,
+            scripts: f.meta.scripts.clone(),
+            show_other,
+            cell: 64.0,
+            tex: HashMap::new(),
+            scale: swash::scale::ScaleContext::new(),
+        });
+    }
+
+    fn glyph_window(&mut self, ctx: &egui::Context) {
+        let Some(gv) = &mut self.glyph_view else { return };
+        let mut open = true;
+        let screen = ctx.content_rect();
+        egui::Window::new(format!("Glyphs — {}", gv.title))
+            .id(egui::Id::unique("glyphs"))
+            .open(&mut open)
+            .default_size([(screen.width() * 0.6).max(640.0), (screen.height() * 0.75).max(480.0)])
+            .resizable(true)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                let n_other = gv.set.other.len() + gv.set.unmapped.len();
+                ui.horizontal(|ui| {
+                    ui.label(format!("{} English glyphs", gv.set.english.len()));
+                    if n_other > 0 {
+                        let scripts: Vec<&String> = gv.scripts.iter().filter(|s| s.as_str() != "Latin").collect();
+                        let label = if scripts.is_empty() {
+                            format!("Other languages detected ({n_other})")
+                        } else {
+                            format!("Other languages detected: {} ({n_other})", scripts.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))
+                        };
+                        ui.toggle_value(&mut gv.show_other, label)
+                            .on_hover_text("Also show characters for other languages, symbols, and glyphs without a character of their own (alternates, ligatures)");
+                    }
+                    ui.separator();
+                    ui.label("Size");
+                    ui.add(egui::Slider::new(&mut gv.cell, 32.0..=200.0).show_value(false));
+                });
+                ui.weak("Only glyphs the typeface really draws are shown. Click a glyph to copy its character.");
+                ui.separator();
+                let show_other = gv.show_other || gv.set.english.is_empty();
+                let mut sections: Vec<(&str, &[typorust::glyphs::Glyph])> = Vec::new();
+                if !gv.set.english.is_empty() {
+                    sections.push(("English", &gv.set.english));
+                }
+                if show_other {
+                    if !gv.set.other.is_empty() {
+                        sections.push(("Other languages and symbols", &gv.set.other));
+                    }
+                    if !gv.set.unmapped.is_empty() {
+                        sections.push(("Alternates and ligatures (no character of their own)", &gv.set.unmapped));
+                    }
+                }
+                let cell = gv.cell;
+                let gap = 4.0;
+                let label_h = 14.0;
+                let row_h = cell + label_h + gap;
+                let cols = ((ui.available_width() + gap) / (cell + gap)).floor().max(1.0) as usize;
+                // Rows: a header row per section, then glyph rows.
+                enum Row<'a> {
+                    Head(&'a str, usize),
+                    Cells(&'a [typorust::glyphs::Glyph]),
+                }
+                let mut rows: Vec<Row> = Vec::new();
+                for (name, list) in &sections {
+                    rows.push(Row::Head(name, list.len()));
+                    for chunk in list.chunks(cols) {
+                        rows.push(Row::Cells(chunk));
+                    }
+                }
+                if rows.is_empty() {
+                    ui.weak("This typeface has no drawable glyphs.");
+                    return;
+                }
+                let ppp = ui.ctx().pixels_per_point();
+                let cell_phys = (cell * ppp).round() as u32;
+                let ink = ui.visuals().strong_text_color();
+                let cell_bg = ui.visuals().extreme_bg_color;
+                let weak = ui.visuals().weak_text_color();
+                let hover = ui.visuals().selection.stroke.color;
+                let mut budget = 120usize;
+                let mut pending = false;
+                let mut copy: Option<char> = None;
+                let tex = &mut gv.tex;
+                let scale = &mut gv.scale;
+                let data = gv.data.clone();
+                let (fi, coords) = (gv.face_index, gv.coords.clone());
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, rows.len(), |ui, range| {
+                    for r in range {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::hover());
+                        match &rows[r] {
+                            Row::Head(name, n) => {
+                                ui.painter().hline(rect.x_range(), rect.center().y + 14.0, Stroke::new(1.0, weak.gamma_multiply(0.4)));
+                                ui.painter().text(
+                                    Pos2::new(rect.left(), rect.center().y + 10.0),
+                                    egui::Align2::LEFT_BOTTOM,
+                                    format!("{name}  ({n})"),
+                                    egui::FontId::proportional(15.0),
+                                    ink,
+                                );
+                            }
+                            Row::Cells(list) => {
+                                for (c, g) in list.iter().enumerate() {
+                                    let cr = Rect::from_min_size(Pos2::new(rect.left() + c as f32 * (cell + gap), rect.top()), Vec2::new(cell, cell + label_h));
+                                    let resp = ui.interact(cr, egui::Id::unique(("glyph", g.id, g.ch)), Sense::click());
+                                    let gr = Rect::from_min_size(cr.min, Vec2::splat(cell));
+                                    ui.painter().rect_filled(gr, 3.0, cell_bg);
+                                    if resp.hovered() {
+                                        ui.painter().rect_stroke(gr, 3.0, Stroke::new(1.5, hover), egui::StrokeKind::Inside);
+                                    }
+                                    let key = (g.id, cell_phys);
+                                    if !tex.contains_key(&key) && budget > 0 {
+                                        budget -= 1;
+                                        let img = typorust::glyphs::draw(scale, &data, fi, &coords, g.id, cell_phys as usize);
+                                        let (size, alpha) = match img {
+                                            Some(i) => (i.size, i.alpha),
+                                            None => (1, vec![0]),
+                                        };
+                                        let rgba: Vec<u8> = alpha.iter().flat_map(|&a| [255, 255, 255, a]).collect();
+                                        let t = ui.ctx().load_texture(format!("glyph{}:{}", g.id, cell_phys), egui::ColorImage::from_rgba_unmultiplied([size, size], &rgba), egui::TextureOptions::LINEAR);
+                                        tex.insert(key, t);
+                                    }
+                                    match tex.get(&key) {
+                                        Some(t) => {
+                                            ui.painter().image(t.id(), gr, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), ink);
+                                        }
+                                        None => pending = true,
+                                    }
+                                    let label = match g.ch {
+                                        Some(ch) => format!("{:04X}", ch as u32),
+                                        None => format!("#{}", g.id),
+                                    };
+                                    ui.painter().text(Pos2::new(cr.center().x, cr.bottom()), egui::Align2::CENTER_BOTTOM, label, egui::FontId::proportional(10.0), weak);
+                                    let tip = match g.ch {
+                                        Some(ch) => format!("{ch}   U+{:04X}   glyph {}\nClick to copy", ch as u32, g.id),
+                                        None => format!("glyph {} (no character of its own)", g.id),
+                                    };
+                                    let resp = resp.on_hover_text(tip);
+                                    if resp.clicked() {
+                                        copy = g.ch;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                if pending {
+                    ui.ctx().request_repaint();
+                }
+                if let Some(ch) = copy {
+                    ui.ctx().copy_text(ch.to_string());
+                }
+                if tex.len() > 4000 {
+                    tex.retain(|k, _| k.1 == cell_phys);
+                }
+            });
+        if !open {
+            self.glyph_view = None;
+        }
+    }
+
     fn details_window(&mut self, ctx: &egui::Context) {
         let Some(k) = self.details.clone() else { return };
         let Some(f) = self.faces.iter().find(|f| f.key == k).cloned() else {
@@ -1909,6 +2271,7 @@ impl App {
         let mut open = true;
         let (cat, src) = self.effective(&f);
         let tags = self.tags(&f);
+        let mut open_glyphs = false;
         egui::Window::new(f.meta.display_name())
             .id(egui::Id::unique("details"))
             .open(&mut open)
@@ -1968,49 +2331,17 @@ impl App {
                         if ui.button("Copy name").clicked() {
                             ctx.copy_text(f.meta.display_name());
                         }
-                    });
-                    ui.collapsing("Glyph map", |ui| {
-                        self.glyph_map(ui, &f);
+                        if ui.button("Glyphs…").on_hover_text("Alt+click a specimen, or Ctrl+G").clicked() {
+                            open_glyphs = true;
+                        }
                     });
                 });
             });
         if !open {
             self.details = None;
         }
-    }
-
-    fn glyph_map(&mut self, ui: &mut egui::Ui, f: &Face) {
-        let Some(data) = self.store.get(f.path()) else { return };
-        let Some(font) = swash::FontRef::from_index(&data, f.key.face_index as usize) else { return };
-        let mut cps = Vec::new();
-        font.charmap().enumerate(|cp, g| {
-            if g != 0 && cps.len() < 640 {
-                if let Some(c) = char::from_u32(cp) {
-                    if !c.is_control() && !c.is_whitespace() {
-                        cps.push(c);
-                    }
-                }
-            }
-        });
-        ui.weak(format!("first {} mapped characters", cps.len()));
-        let ppp = ui.ctx().pixels_per_point();
-        let ink = ui.visuals().strong_text_color();
-        for (i, chunk) in cps.chunks(16).enumerate() {
-            let line: String = chunk.iter().flat_map(|c| [*c, ' ']).collect();
-            let id = format!("gm{}:{}", f.key.short(), i);
-            let tex = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(egui::Id::unique(&id)));
-            let tex = match tex {
-                Some(t) => t,
-                None => {
-                    let img = self.renderer.line(&data, f.key.face_index, &LineSpec { text: &line, sample: "", px: 22.0 * ppp, max_width: (560.0 * ppp) as usize, coords: &f.meta.coords });
-                    let Some(img) = img else { continue };
-                    let t = ui.ctx().load_texture(&id, egui::ColorImage::from_rgba_unmultiplied([img.width.max(1), img.height.max(1)], &img.rgba), egui::TextureOptions::LINEAR);
-                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(&id), t.clone()));
-                    t
-                }
-            };
-            let sz = tex.resolution_vec2() / ppp;
-            ui.add(egui::Image::new((tex.id(), sz)).tint(ink));
+        if open_glyphs {
+            self.open_glyphs(&k);
         }
     }
 
@@ -2152,6 +2483,55 @@ impl App {
                     ui.selectable_value(&mut self.s.view, id.to_string(), name);
                 }
             });
+            ui.add_space(4.0);
+            ui.label("Preview texts").on_hover_text("Right-click the preview box to switch between them. An empty preview box uses the default.");
+            let def = self.s.default_preview;
+            let builtin = typorust::settings::PREVIEW_TEXTS.len();
+            let (mut set_def, mut remove, mut use_now) = (None, None, None);
+            for (i, t) in self.s.preview_texts.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    if ui.radio(def == i, "").on_hover_text("Use as the default preview text").clicked() {
+                        set_def = Some(i);
+                    }
+                    if i < builtin {
+                        ui.label(t.as_str());
+                    } else {
+                        ui.add(egui::TextEdit::singleline(t).desired_width(420.0));
+                    }
+                    if ui.small_button("Use now").clicked() {
+                        use_now = Some(t.clone());
+                    }
+                    if i >= builtin && ui.small_button("Remove").clicked() {
+                        remove = Some(i);
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                let add = ui.add(egui::TextEdit::singleline(&mut self.new_preview).hint_text("Your own preview text").desired_width(420.0));
+                let enter = add.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if (ui.button(" + ").on_hover_text("Add to the list").clicked() || enter) && !self.new_preview.trim().is_empty() {
+                    let t = self.new_preview.trim().to_string();
+                    if !self.s.preview_texts.contains(&t) {
+                        self.s.preview_texts.push(t);
+                    }
+                    self.new_preview.clear();
+                }
+            });
+            if let Some(i) = set_def {
+                self.s.default_preview = i;
+            }
+            if let Some(i) = remove {
+                self.s.preview_texts.remove(i);
+                if self.s.default_preview == i {
+                    self.s.default_preview = 0;
+                } else if self.s.default_preview > i {
+                    self.s.default_preview -= 1;
+                }
+            }
+            if let Some(t) = use_now {
+                self.s.preview_text = t;
+            }
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label("Categories view: typefaces per card");
                 if ui.add(egui::DragValue::new(&mut self.s.category_card_count).range(1..=20)).on_hover_text("How many sample typefaces each category card shows (default 5). Saved automatically.").changed() {
@@ -2336,6 +2716,9 @@ impl App {
                 row(ui, "Ctrl + F", "Search");
                 row(ui, "Arrows, Page Up/Down, Home/End", "Move the selection (Cards: Up/Down within a family, Left/Right to the previous/next family)");
                 row(ui, "Enter", "Details of the selected font");
+                row(ui, "Ctrl+G  or  Alt+click", "Glyphs of the selected typeface");
+                row(ui, "Right-click empty space", "Reset to last view / Reset to default view");
+                row(ui, "Right-click the preview box", "Choose a preview text (an empty box uses the default)");
                 row(ui, "Ctrl + C", "Copy the selected font's name");
                 row(ui, "Space", "Mark / unmark for install (temporary view)");
                 row(ui, "Esc", "Close details or Settings");
@@ -2805,15 +3188,46 @@ enum MenuAction {
     ClearManual,
     Reclassify,
     ToggleMark,
+    Glyphs,
+    View(ViewAct),
 }
 
-fn face_menu(ui: &mut egui::Ui, cats: &[(String, String)], has_manual: bool, in_temp: bool, marked: bool) -> Option<MenuAction> {
+#[derive(Clone, Copy)]
+enum ViewAct {
+    Last,
+    Default,
+}
+
+/// "Reset to last view" / "Reset to default view" menu entries.
+fn view_menu_items(ui: &mut egui::Ui, has_last: bool) -> Option<ViewAct> {
+    let mut a = None;
+    if ui
+        .add_enabled(has_last, egui::Button::new("Reset to last view"))
+        .on_hover_text("Back to the view before the last change (view, category, columns, size, order, names)")
+        .on_disabled_hover_text("No earlier view yet")
+        .clicked()
+    {
+        a = Some(ViewAct::Last);
+    }
+    if ui.button("Reset to default view").on_hover_text("Cards, All fonts, 3 columns, 28 px, A–Z, names shown, default preview text").clicked() {
+        a = Some(ViewAct::Default);
+    }
+    if a.is_some() {
+        ui.close();
+    }
+    a
+}
+
+fn face_menu(ui: &mut egui::Ui, cats: &[(String, String)], has_manual: bool, in_temp: bool, marked: bool, has_last: bool) -> Option<MenuAction> {
     let mut a = None;
     if in_temp && ui.button(egui::RichText::new(if marked { "Unmark for install" } else { "Mark for install" }).strong()).clicked() {
         a = Some(MenuAction::ToggleMark);
     }
     if ui.button("Details…").clicked() {
         a = Some(MenuAction::Details);
+    }
+    if ui.button("Glyphs…").on_hover_text("All glyphs in this typeface (Alt+click a specimen, or Ctrl+G)").clicked() {
+        a = Some(MenuAction::Glyphs);
     }
     if ui.button("Reveal file").clicked() {
         a = Some(MenuAction::Reveal);
@@ -2842,6 +3256,10 @@ fn face_menu(ui: &mut egui::Ui, cats: &[(String, String)], has_manual: bool, in_
         if ui.button("Re-sort with local AI model").on_hover_text("Asks the configured model again for this font; its answer replaces the previous AI result.").clicked() {
             a = Some(MenuAction::Reclassify);
         }
+    }
+    ui.separator();
+    if let Some(v) = view_menu_items(ui, has_last) {
+        a = Some(MenuAction::View(v));
     }
     if a.is_some() {
         ui.close();
@@ -2911,19 +3329,33 @@ impl eframe::App for App {
         let colors = self.colors(&ctx);
         egui::Panel::top("toolbar")
             .frame(egui::Frame::side_top_panel(ui.style()).fill(colors.toolbar).inner_margin(egui::Margin::symmetric(6, 4)))
-            .show(ui, |ui| self.toolbar(ui));
+            .show(ui, |ui| {
+                let bg = ui.interact(ui.max_rect(), egui::Id::unique("toolbar_bg"), Sense::click());
+                self.toolbar(ui);
+                self.bg_menu(&bg);
+            });
         if self.temp.is_some() {
             egui::Panel::top("tempbar")
                 .frame(egui::Frame::side_top_panel(ui.style()).fill(colors.toolbar).inner_margin(egui::Margin::symmetric(6, 3)))
-                .show(ui, |ui| self.temp_bar(ui));
+                .show(ui, |ui| {
+                    let bg = ui.interact(ui.max_rect(), egui::Id::unique("tempbar_bg"), Sense::click());
+                    self.temp_bar(ui);
+                    self.bg_menu(&bg);
+                });
         }
         if self.dirty {
             self.refilter();
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(ui.style()).fill(colors.page).inner_margin(egui::Margin::same(0)))
-            .show(ui, |ui| self.main_view(ui));
+            .show(ui, |ui| {
+                let bg = ui.interact(ui.max_rect(), egui::Id::unique("page_bg"), Sense::click());
+                self.main_view(ui);
+                self.bg_menu(&bg);
+            });
+        self.track_view(&ctx);
         self.details_window(&ctx);
+        self.glyph_window(&ctx);
         self.settings_window(&ctx);
         self.temp_dialogs(&ctx);
         if let Some(e) = self.open_error.clone() {
