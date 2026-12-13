@@ -33,6 +33,7 @@
 - **Reset to last view / default view** right-click any empty space or the preview box (also under Settings → Preview texts). Default view = system theme, gray page with white cards, 3 columns, 28 px, font names hidden; Reset to last view undoes it
 - **Right-click to a setting** right-click a card, the page, the toolbar or a font name and pick its setting (e.g. *Card background colour…*); Settings opens there with it outlined
 - **Name contrast** font names and card family names (both default 10%) each have a contrast slider (Settings → Display)
+- **Monitor halo fix** a slider (Settings → Display) that adds a faint ring around letters to cancel the light or dark fringe some monitors' sharpening adds
 - **Custom Shortcuts** customize in settings
 - **Custom colors**
 - **System (default) / Light / Dark themes**

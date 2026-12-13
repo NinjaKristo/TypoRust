@@ -433,3 +433,44 @@ pub fn apply_edge_lut(rgba: &mut [u8], lut: &[u8; 256]) {
         }
     }
 }
+
+/// Faint ring in the ink colour just outside each letter, `strength` 0 ..= 100.
+///
+/// Many monitors sharpen the picture, which adds a bright fringe next to dark
+/// letters on light or coloured backgrounds (and a dark fringe next to light
+/// letters). A slightly darkened ring where that fringe lands cancels it out.
+/// Works on an RGBA image of white glyphs; colour glyphs are left alone.
+pub fn edge_ring(rgba: &mut [u8], w: usize, h: usize, strength: u8) {
+    if strength == 0 || w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return;
+    }
+    let white = |p: &[u8]| p[0] == 255 && p[1] == 255 && p[2] == 255;
+    let mut a: Vec<f32> = rgba.chunks_exact(4).map(|p| if white(p) { p[3] as f32 } else { 0.0 }).collect();
+    let orig = a.clone();
+    // Two passes of a 3x3 box blur: a soft spread of about 2 pixels.
+    for _ in 0..2 {
+        let mut t = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let (x0, x1) = (x.saturating_sub(1), (x + 1).min(w - 1));
+                t[y * w + x] = (x0..=x1).map(|i| a[y * w + i]).sum::<f32>() / 3.0;
+            }
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let (y0, y1) = (y.saturating_sub(1), (y + 1).min(h - 1));
+                a[y * w + x] = (y0..=y1).map(|j| t[j * w + x]).sum::<f32>() / 3.0;
+            }
+        }
+    }
+    let k = strength.min(100) as f32 / 100.0 * 1.2;
+    for (i, p) in rgba.chunks_exact_mut(4).enumerate() {
+        let ring = a[i] * k;
+        if ring > orig[i] + 0.5 && (p[3] == 0 || white(p)) {
+            p[0] = 255;
+            p[1] = 255;
+            p[2] = 255;
+            p[3] = ring.round().min(255.0) as u8;
+        }
+    }
+}
