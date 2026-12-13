@@ -505,6 +505,9 @@ struct ViewSnap {
     card_line_width: f32,
     label_contrast: u8,
     family_contrast: u8,
+    category_card_count: u8,
+    show_separators: bool,
+    system_in_views: bool,
     /// Preview text, kept only by "Reset to default view" so going back
     /// restores it; ordinary typing is not part of the view history.
     text: Option<String>,
@@ -525,6 +528,9 @@ impl ViewSnap {
             && self.card_line_width == o.card_line_width
             && self.label_contrast == o.label_contrast
             && self.family_contrast == o.family_contrast
+            && self.category_card_count == o.category_card_count
+            && self.show_separators == o.show_separators
+            && self.system_in_views == o.system_in_views
     }
 }
 
@@ -1446,8 +1452,8 @@ impl App {
     fn colors(&self, ctx: &egui::Context) -> Colors {
         let v = ctx.global_style().visuals.clone();
         let p = self.palette(v.dark_mode);
-        // Defaults: light = light-gray page with white cards; dark = dark-gray page with black cards.
-        let page = p.page_bg.map(rgb).unwrap_or(if v.dark_mode { Color32::from_gray(48) } else { Color32::from_gray(246) });
+        // Defaults: light = gray page (#DFDFDF) with white cards; dark = dark-gray page with black cards.
+        let page = p.page_bg.map(rgb).unwrap_or(if v.dark_mode { Color32::from_gray(48) } else { Color32::from_gray(223) });
         let card = p.card_bg.map(rgb).unwrap_or(if v.dark_mode { Color32::BLACK } else { Color32::WHITE });
         Colors {
             page,
@@ -2176,6 +2182,9 @@ impl App {
             card_line_width: self.s.card_line_width,
             label_contrast: self.s.label_contrast,
             family_contrast: self.s.family_contrast,
+            category_card_count: self.s.category_card_count,
+            show_separators: self.s.show_separators,
+            system_in_views: self.s.system_in_views,
             text: None,
         }
     }
@@ -2193,6 +2202,12 @@ impl App {
         self.s.card_line_width = v.card_line_width;
         self.s.label_contrast = v.label_contrast;
         self.s.family_contrast = v.family_contrast;
+        self.s.category_card_count = v.category_card_count;
+        self.s.show_separators = v.show_separators;
+        if self.s.system_in_views != v.system_in_views {
+            self.s.system_in_views = v.system_in_views;
+            self.dirty = true;
+        }
         if let Some(t) = v.text {
             self.s.preview_text = t;
         }
@@ -2250,13 +2265,16 @@ impl App {
                     px: d.preview_px,
                     category: d.category,
                     sort: d.sort,
-                    names_hidden: false,
+                    names_hidden: d.names_hidden,
                     theme: d.theme,
                     colors_light: d.colors_light,
                     colors_dark: d.colors_dark,
                     card_line_width: d.card_line_width,
                     label_contrast: d.label_contrast,
                     family_contrast: d.family_contrast,
+                    category_card_count: d.category_card_count,
+                    show_separators: d.show_separators,
+                    system_in_views: d.system_in_views,
                     text: Some(self.s.default_preview_text()),
                 });
                 self.view_cur = Some(self.snap());
@@ -2889,7 +2907,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label("Font-name contrast");
                 ui.add(egui::Slider::new(&mut self.s.label_contrast, 0..=100).suffix("%"))
-                    .on_hover_text("How strongly the small font names under each specimen stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 12%.");
+                    .on_hover_text("How strongly the small font names under each specimen stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 10%.");
                 if self.s.names_hidden {
                     ui.weak("(names are hidden by the eye button right now)");
                 }
@@ -2899,7 +2917,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label("Family-name contrast");
                 ui.add(egui::Slider::new(&mut self.s.family_contrast, 0..=100).suffix("%"))
-                    .on_hover_text("How strongly the font-family name and count at the top of each card stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 40%.");
+                    .on_hover_text("How strongly the font-family name and count at the top of each card stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 10%.");
             });
             self.hl_end(ui, h, &[SetTarget::FamilyNames]);
             ui.horizontal(|ui| {
@@ -3661,7 +3679,7 @@ enum ViewAct {
     Default,
 }
 
-const DEFAULT_VIEW_HINT: &str = "Everything back to the defaults: dark theme, default colours, no card line, Cards, All fonts, 3 columns, 28 px, A–Z, names shown with default contrast, default preview text. Reset to last view undoes it.";
+const DEFAULT_VIEW_HINT: &str = "Everything back to the defaults: system theme, gray page with white cards (default colours), no card line, Cards, All fonts, 3 columns, 28 px, A–Z, font names hidden, name contrasts 10%, 5 typefaces per category card, default preview text. Reset to last view undoes it.";
 
 /// "Reset to last view" / "Reset to default view" menu entries.
 fn view_menu_items(ui: &mut egui::Ui, has_last: bool) -> Option<ViewAct> {

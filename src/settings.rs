@@ -113,16 +113,16 @@ impl Default for Settings {
             preview_px: 28.0,
             category: "everything".into(),
             sort: Sort::Family,
-            theme: Theme::Dark,
+            theme: Theme::System,
             folders: Vec::new(),
             include_installed: true,
             show_separators: false,
             system_in_views: false,
             vision: VisionSettings::default(),
-            label_contrast: 12,
+            label_contrast: DEFAULT_LABEL_CONTRAST,
             family_contrast: DEFAULT_FAMILY_CONTRAST,
             family_transparency: None,
-            names_hidden: false,
+            names_hidden: true,
             hide_names_shortcut: DEFAULT_HIDE_NAMES_SHORTCUT.into(),
             view: "cards".into(),
             category_card_count: 5,
@@ -181,8 +181,11 @@ impl Settings {
     }
 }
 
-/// Default contrast of the family name on cards (40% = fairly faint).
-pub const DEFAULT_FAMILY_CONTRAST: u8 = 40;
+/// Default contrast of the family name on cards (faint).
+pub const DEFAULT_FAMILY_CONTRAST: u8 = 10;
+
+/// Default contrast of the font names under each specimen.
+pub const DEFAULT_LABEL_CONTRAST: u8 = 10;
 
 pub const SETTINGS_VERSION: u32 = 4;
 pub const DEFAULT_HIDE_NAMES_SHORTCUT: &str = "Ctrl+Shift+Backslash";

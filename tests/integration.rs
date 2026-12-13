@@ -571,8 +571,9 @@ fn family_name_setting_is_contrast_like_font_names() {
     assert_eq!(s.family_contrast, 30, "70% transparent = 30% contrast");
     assert!(!serde_json::to_string(&s).unwrap().contains("family_transparency"));
     let d = typorust::settings::Settings::default();
-    assert_eq!(d.family_contrast, 40);
-    assert_eq!(d.theme, typorust::settings::Theme::Dark);
+    assert_eq!((d.family_contrast, d.label_contrast), (10, 10));
+    assert_eq!(d.theme, typorust::settings::Theme::System);
+    assert!(d.names_hidden);
     assert_eq!(d.columns, 3);
 }
 
