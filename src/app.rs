@@ -420,6 +420,10 @@ pub struct App {
     view_changing: Option<std::time::Instant>,
     /// New custom preview text being typed in Settings.
     new_preview: String,
+    /// Width (points) available to one specimen line, from the last frame.
+    last_text_w: f32,
+    /// Size before and after the last automatic sizing, for its Undo.
+    auto_undo: Option<(f32, f32)>,
 }
 
 /// What "Reset to last view" brings back.
@@ -498,6 +502,8 @@ impl App {
             view_cur: None,
             view_changing: None,
             new_preview: String::new(),
+            last_text_w: 0.0,
+            auto_undo: None,
             eyedrop: None,
         };
         // Save once so migrations are persisted.
@@ -1078,11 +1084,34 @@ impl App {
             });
             ui.add(egui::DragValue::new(&mut self.s.preview_px).range(8.0..=160.0).speed(0.3).suffix(" px"))
                 .on_hover_text("Preview size (drag or type)");
+            if ui.button("Auto").on_hover_text("Fit the preview text to the column width (Undo, Ctrl+Z or Reset to last view goes back)").clicked() {
+                self.auto_size();
+            }
+            if self.auto_undo.is_some_and(|(_, new)| new == self.s.preview_px) {
+                if ui.button("Undo").on_hover_text("Back to the size before Auto").clicked() {
+                    self.undo_auto();
+                }
+            } else {
+                self.auto_undo = None;
+            }
+            let has_digits = self.s.preview_text.trim_end().ends_with(typorust::settings::DIGITS);
+            if ui
+                .selectable_label(has_digits, " # ")
+                .on_hover_text("Add 0123456789 to the preview text (click again to remove)")
+                .clicked()
+            {
+                self.toggle_digits();
+            }
             let w = (ui.available_width() - 66.0 - 112.0 - if self.back.is_some() && self.s.view != "categories" { 100.0 } else { 0.0 }).max(80.0);
             let def = self.s.default_preview_text();
             let pv = ui
-                .add(egui::TextEdit::singleline(&mut self.s.preview_text).hint_text(def).desired_width(w))
-                .on_hover_text("Preview text. Right-click for other texts; leave it empty for the default.");
+                .add(egui::TextEdit::multiline(&mut self.s.preview_text).hint_text(def).desired_rows(1).desired_width(w))
+                .on_hover_text("Preview text. Enter adds one line break (two lines at most). Right-click for other texts and Auto size; leave it empty for the default.");
+            if self.s.preview_text.matches('\n').count() > 1 {
+                if let Some((a, b)) = self.s.preview_text.split_once('\n') {
+                    self.s.preview_text = format!("{a}\n{}", b.replace('\n', ""));
+                }
+            }
             if pv.lost_focus() && self.s.preview_text.trim().is_empty() {
                 self.s.preview_text = self.s.default_preview_text();
             }
@@ -1333,8 +1362,8 @@ impl App {
         let ppp = ui.ctx().pixels_per_point();
         CellCtx {
             ppp,
-            spec_h: (self.s.preview_px * 1.45 * ppp).ceil() / ppp,
-            text: if self.s.preview_text.trim().is_empty() { self.s.default_preview_text() } else { self.s.preview_text.clone() },
+            spec_h: (self.s.preview_px * 1.45 * self.preview_lines() * ppp).ceil() / ppp,
+            text: self.preview_eff(),
             px_phys: (self.s.preview_px * ppp).round().max(4.0),
             ink: ink_on(surface),
             label_color: self.label_color_on(surface),
@@ -1350,7 +1379,7 @@ impl App {
 
     fn row_h(&self, ctx: &egui::Context) -> f32 {
         let ppp = ctx.pixels_per_point();
-        (self.s.preview_px * 1.45 * ppp).ceil() / ppp + LABEL_H + PAD * 2.0
+        (self.s.preview_px * 1.45 * self.preview_lines() * ppp).ceil() / ppp + LABEL_H + PAD * 2.0
     }
 
     /// Draw one specimen cell (specimen, name, marks, selection, menu).
@@ -1358,6 +1387,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let ppp = cc.ppp;
         let max_w_phys = ((rect.width() - PAD * 2.0) * ppp).max(8.0) as usize;
+        self.last_text_w = rect.width() - PAD * 2.0;
         let resp = ui.interact(rect, egui::Id::unique(("cell", fi, rect.left() as i32)), Sense::click());
         let f = &self.faces[fi];
         let key = f.key.clone();
@@ -1868,6 +1898,13 @@ impl App {
                 self.settings_open = false;
             }
         }
+        if !typing && self.temp.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
+            if self.auto_undo.is_some() {
+                self.undo_auto();
+            } else {
+                self.view_action(ViewAct::Last);
+            }
+        }
         if !typing && self.temp.is_some() {
             let (z, y) = ctx.input_mut(|i| {
                 let redo = i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::Z) || i.consume_key(egui::Modifiers::COMMAND, Key::Y);
@@ -2043,6 +2080,7 @@ impl App {
 
     /// Right-click menu of the preview box: pick a preview text.
     fn preview_menu(&mut self, resp: &egui::Response) {
+        let (mut auto, mut undo) = (false, false);
         resp.context_menu(|ui| {
             ui.weak("Preview text");
             let def = self.s.default_preview;
@@ -2060,6 +2098,12 @@ impl App {
                 }
             }
             ui.separator();
+            if ui.button("Auto size").on_hover_text("Fit the preview text to the column width").clicked() {
+                auto = true;
+            }
+            if ui.add_enabled(self.auto_undo.is_some(), egui::Button::new("Undo auto size")).clicked() {
+                undo = true;
+            }
             if ui.button("Reset to default text").clicked() {
                 pick = Some(self.s.default_preview_text());
             }
@@ -2079,7 +2123,92 @@ impl App {
                 self.s.preview_text = t;
                 ui.close();
             }
+            if auto || undo {
+                ui.close();
+            }
         });
+        if auto {
+            self.auto_size();
+        }
+        if undo {
+            self.undo_auto();
+        }
+    }
+
+    /// Preview text in effect (the default when the box is empty).
+    fn preview_eff(&self) -> String {
+        if self.s.preview_text.trim().is_empty() {
+            self.s.default_preview_text()
+        } else {
+            self.s.preview_text.clone()
+        }
+    }
+
+    fn preview_lines(&self) -> f32 {
+        if self.preview_eff().contains('\n') { 2.0 } else { 1.0 }
+    }
+
+    /// # button: add or remove 0123456789 at the end of the preview text.
+    fn toggle_digits(&mut self) {
+        let d = typorust::settings::DIGITS;
+        let t = self.preview_eff();
+        let trimmed = t.trim_end();
+        self.s.preview_text = match trimmed.strip_suffix(d) {
+            Some(rest) => rest.trim_end().to_string(),
+            None if trimmed.is_empty() || trimmed.ends_with(char::is_whitespace) => format!("{trimmed}{d}"),
+            None => format!("{trimmed} {d}"),
+        };
+        if self.s.preview_text.trim().is_empty() {
+            self.s.preview_text = self.s.default_preview_text();
+        }
+    }
+
+    /// Choose the size at which the preview text fills one column for most
+    /// of the typefaces shown (3 in 4 fit without being cut).
+    fn auto_size(&mut self) {
+        let avail = self.last_text_w - 4.0;
+        if avail < 20.0 {
+            return;
+        }
+        let text = self.preview_eff();
+        let order = self.display_order();
+        let mut ws: Vec<f32> = Vec::new();
+        for &i in order.iter().take(80) {
+            let f = &self.faces[i];
+            let (path, fi, coords) = (f.path().to_path_buf(), f.key.face_index, f.meta.coords.clone());
+            if let Some(d) = self.store.get(&path) {
+                if let Some(w) = typorust::render::text_em_width(&d, fi, &coords, &text) {
+                    ws.push(w);
+                }
+            }
+        }
+        if ws.is_empty() {
+            return;
+        }
+        ws.sort_by(|a, b| a.total_cmp(b));
+        let em = ws[(ws.len() * 3 / 4).min(ws.len() - 1)];
+        let px = (avail / em).floor().clamp(8.0, 160.0);
+        if px == self.s.preview_px {
+            return;
+        }
+        let before = self.s.preview_px;
+        // Record the old view now, so Undo / Reset to last view returns to it.
+        if let Some(cur) = self.view_cur.take() {
+            self.view_hist.push(cur);
+        }
+        self.s.preview_px = px;
+        self.view_cur = Some(self.snap());
+        self.view_changing = None;
+        self.auto_undo = Some((before, px));
+        self.scroll_to_selected = true;
+    }
+
+    fn undo_auto(&mut self) {
+        if let Some((before, _)) = self.auto_undo.take() {
+            self.view_action(ViewAct::Last);
+            self.s.preview_px = before;
+            self.view_cur = Some(self.snap());
+        }
     }
 
     // ------------------------------------------------------------ glyphs
@@ -2718,6 +2847,7 @@ impl App {
                 row(ui, "Enter", "Details of the selected font");
                 row(ui, "Ctrl+G  or  Alt+click", "Glyphs of the selected typeface");
                 row(ui, "Right-click empty space", "Reset to last view / Reset to default view");
+                row(ui, "Ctrl+Z", "Undo the last view change or Auto size (in a temporary view: undo marking)");
                 row(ui, "Right-click the preview box", "Choose a preview text (an empty box uses the default)");
                 row(ui, "Ctrl + C", "Copy the selected font's name");
                 row(ui, "Space", "Mark / unmark for install (temporary view)");

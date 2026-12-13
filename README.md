@@ -27,7 +27,9 @@
 - **View/Install fonts in a folder or .zip**  in a temp view mode
 - **Batch Install** select singly, whole font family, or shift click grouping, won't lose your selections.
 - **Glyph viewer** every glyph a typeface really draws (English first, other languages on request): right-click → Glyphs…, Alt+click or Ctrl+G
-- **Preview texts** fox/dog pangram, Lorem ipsum, "Sphinx of black quartz…", plus your own; right-click the preview box. An empty box uses the default.
+- **Preview texts** fox/dog pangram, Lorem ipsum, "Sphinx of black quartz…", a capitals/figures/punctuation check (ABC.abc!XYZ,xyz?0-1+2=3…), plus your own; right-click the preview box. An empty box uses the default.
+- **Auto size** button next to px fits the preview text to the column width (Undo / Ctrl+Z goes back); **#** adds 0123456789 to the preview text
+- **Two-line preview** press Enter once in the preview box for a second line
 - **Reset to last view / default view** right-click any empty space
 - **Custom Shortcuts** customize in settings
 - **Custom colors**
@@ -56,20 +58,20 @@
 
 ## Use
 
-| Action                                                        | How                                                                                                                                            |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Switch view                                                   | top right eye button, or Shift+1 / Shift+2 / Shift+3 (Settings → Keyboard shortcuts)                                                          |
-| Search font family, typeface name, file name, category or tag | Type in**Search** (Ctrl+F)                                                                                                               |
-| Change the preview text                                      | Type in the preview box (applies live). Right-click it for the built-in texts and your own (Settings → Display → Preview texts); empty = default |
-| Category view                                                 | Category drop-down (default 5 fonts shown, change in settings).After selection, backspace goes back to last category                     |
-| Density                                                       | Columns  and the px size control.- + smaller size Shift(- +) # of columns                                                         |
-| Hide / show the font names                                    | Eye button (top right)*or*Ctrl+Shift+\                                                                                                |
-| Navigate                                                      | Arrow keys, PageUp/PageDown, Home/End; Enter opens details; Ctrl+C copies the name                                                             |
-| Glyphs of a typeface                                          | Right-click → *Glyphs…*, Alt+click a specimen, or Ctrl+G. English glyphs first; *Other languages detected* shows the rest |
-| Undo a view change                                            | Right-click empty space → *Reset to last view* (or *Reset to default view*) |
-| Details, reveal file, copy name, assign category              | Right-click a specimen (double-click opens details)                                                                                            |
-| Look at a folder or .zip without adding it                    | `...` → *Temp view of folder/zip* → Folder… / Zip file…  or drag it onto the window, or `TypoRust.exe ` |
-|                                                               |                                                                                                                                                |
+| Action                                                        | How                                                                                                                                                |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Switch view                                                   | top right eye button, or Shift+1 / Shift+2 / Shift+3 (Settings → Keyboard shortcuts)                                                              |
+| Search font family, typeface name, file name, category or tag | Type in**Search** (Ctrl+F)                                                                                                                   |
+| Change the preview text                                       | Type in the preview box (applies live). Right-click it for the built-in texts and your own (Settings → Display → Preview texts); empty = default |
+| Category view                                                 | Category drop-down (default 5 fonts shown, change in settings).After selection, backspace goes back to last category                               |
+| Density                                                       | Columns  and the px size control.- + smaller size Shift(- +) # of columns                                                                          |
+| Hide / show the font names                                    | Eye button (top right)*or*Ctrl+Shift+\                                                                                                           |
+| Navigate                                                      | Arrow keys, PageUp/PageDown, Home/End; Enter opens details; Ctrl+C copies the name                                                                 |
+| Glyphs of a typeface                                          | Right-click →*Glyphs…*, Alt+click a specimen, or Ctrl+G. English glyphs first; *Other languages detected* shows the rest                     |
+| Undo a view change                                            | Right-click empty space →*Reset to last view* (or *Reset to default view*)                                                                    |
+| Details, reveal file, copy name, assign category              | Right-click a specimen (double-click opens details)                                                                                                |
+| Look at a folder or .zip without adding it                    | `...` → *Temp view of folder/zip* → Folder… / Zip file…  or drag it onto the window, or `TypoRust.exe `                                  |
+|                                                               |                                                                                                                                                    |
 
 Settings and the index are kept in `%LOCALAPPDATA%\TypoRust`. If a file named
 `portable` sits next to `TypoRust.exe`, they are kept in `TypoRust-data\`
@@ -93,19 +95,19 @@ beside it instead. `TYPORUST_DATA` overrides both.
 ## Colors (settings)
 
 * **Colors and cards**
-  
+
   * card line width (0 = no line)
   * stroke thickness
   * toolbar
   * background
 * Eye Dropper (click anywhere on the screen, including other windows; Esc cancels)
-  
+
   * color wheel
   * brightness
   * slider
   * hex field
 * Light and dark themes keep separate colors.
-  
+
   * Defaults: light theme = light gray page (#F6F6F6) with white cards
   * Dark theme = dark gray page (#303030) with black cards, no card line.
     *Default colours* returns to these.
@@ -200,4 +202,3 @@ matters.
 
 See [BUILD.md](BUILD.md). License: MIT ([LICENSE](LICENSE)); dependencies in
 [THIRD_PARTY.md](THIRD_PARTY.md).
-

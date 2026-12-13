@@ -113,6 +113,32 @@ impl Renderer {
 
     /// Render one line in face `face_index` of `data`.
     pub fn line(&mut self, data: &[u8], face_index: u32, spec: &LineSpec) -> Option<LineImage> {
+        // One line break: draw both lines and stack them.
+        if let Some((top, bottom)) = spec.text.split_once('\n') {
+            let bottom = bottom.replace('\n', " ");
+            let a = self.line(data, face_index, &LineSpec { text: top, ..*spec })?;
+            let b = self.line(data, face_index, &LineSpec { text: &bottom, ..*spec })?;
+            let width = a.width.max(b.width);
+            let mut img = LineImage {
+                width,
+                height: a.height + b.height,
+                rgba: vec![0u8; width * (a.height + b.height) * 4],
+                missing: a.missing.clone(),
+                coverage: (a.coverage + b.coverage) / 2.0,
+                used_sample: a.used_sample || b.used_sample,
+                drawn: format!("{}\n{}", a.drawn, b.drawn),
+                clipped: a.clipped || b.clipped,
+            };
+            for (part, y0) in [(&a, 0), (&b, a.height)] {
+                for y in 0..part.height {
+                    let src = &part.rgba[y * part.width * 4..(y + 1) * part.width * 4];
+                    let d = ((y0 + y) * width) * 4;
+                    img.rgba[d..d + src.len()].copy_from_slice(src);
+                }
+            }
+            img.missing.extend(b.missing.iter().map(|m| [m[0], m[1] + a.height as f32, m[2], m[3]]));
+            return Some(img);
+        }
         let font = FontRef::from_index(data, face_index as usize)?;
         let coverage = crate::fontmeta::text_coverage(&font, spec.text);
         let (text, used_sample) = if coverage < 0.5 && !spec.sample.is_empty() {
@@ -255,6 +281,18 @@ fn blit(img: &mut LineImage, data: &[u8], content: Content, w: usize, h: usize, 
 
 /// Standardised classification specimen: black glyphs on white, no names.
 /// Returns PNG bytes.
+/// Width of `text` in em units (width at 1 px), the widest line if it has a
+/// line break. Fast: glyph advances only, no shaping.
+pub fn text_em_width(data: &[u8], face_index: u32, coords: &[i16], text: &str) -> Option<f32> {
+    let font = FontRef::from_index(data, face_index as usize)?;
+    let cm = font.charmap();
+    let gm = font.glyph_metrics(coords).scale(1.0);
+    text.split('\n')
+        .map(|l| l.chars().map(|c| gm.advance_width(cm.map(c))).sum::<f32>())
+        .fold(None, |m: Option<f32>, w| Some(m.map_or(w, |m| m.max(w))))
+        .filter(|w| *w > 0.0)
+}
+
 pub fn specimen_png(data: &[u8], face_index: u32, coords: &[i16], sample: &str, latin_ok: bool) -> Option<Vec<u8>> {
     const LINES_LATIN: [&str; 3] = ["Aa Bb Gg Qq Rr", "Hamburgefonstiv", "0123456789 & @"];
     let lines: Vec<String> = if latin_ok {

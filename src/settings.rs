@@ -129,12 +129,17 @@ impl Default for Settings {
     }
 }
 
-/// Built-in preview texts: the classic pangram, Lorem ipsum, and a short pangram.
-pub const PREVIEW_TEXTS: [&str; 3] = [
+/// Built-in preview texts: the classic pangram, Lorem ipsum, a short
+/// pangram, and a check of capitals, figures and punctuation.
+pub const PREVIEW_TEXTS: [&str; 4] = [
     "The quick brown fox jumps over the lazy dog.",
     "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
     "Sphinx of black quartz, judge my vow.",
+    "ABC.abc!XYZ,xyz?0-1+2=3{4}5[6]7:8;9<>@#$%^&*()",
 ];
+
+/// Digits added by the # button.
+pub const DIGITS: &str = "0123456789";
 
 impl Settings {
     /// The default preview text (falls back to the fox pangram).
@@ -226,7 +231,9 @@ impl Settings {
             self.card_line_width = 0.0;
         }
         self.category_card_count = self.category_card_count.clamp(1, 50);
-        // Built-in preview texts always come first; your own follow.
+        // Built-in preview texts always come first; your own follow. The
+        // chosen default is kept by its text, so new built-ins don't move it.
+        let def_text = self.preview_texts.get(self.default_preview).cloned();
         let own: Vec<String> = self
             .preview_texts
             .iter()
@@ -234,8 +241,10 @@ impl Settings {
             .cloned()
             .collect();
         self.preview_texts = PREVIEW_TEXTS.iter().map(|t| t.to_string()).chain(own).collect();
-        if self.default_preview >= self.preview_texts.len() {
-            self.default_preview = 0;
+        self.default_preview = def_text.and_then(|t| self.preview_texts.iter().position(|x| *x == t)).unwrap_or(0);
+        // At most one line break in the preview text.
+        if let Some((a, b)) = self.preview_text.split_once('\n') {
+            self.preview_text = format!("{a}\n{}", b.replace('\n', " "));
         }
         if self.preview_text.trim().is_empty() {
             self.preview_text = self.default_preview_text();

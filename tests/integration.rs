@@ -522,3 +522,20 @@ fn glyph_viewer_lists_designed_glyphs_only() {
     assert_eq!(img.alpha.len(), 64 * 64);
     assert!(img.alpha.iter().any(|&a| a > 128), "glyph has ink");
 }
+
+#[test]
+fn preview_with_one_line_break_draws_two_lines() {
+    let Some(d) = winfont("arial.ttf") else { return };
+    let mut r = Renderer::new();
+    let spec = |t| LineSpec { text: t, sample: "", px: 30.0, max_width: 2000, coords: &[] };
+    let one = r.line(&d, 0, &spec("Hamburg")).unwrap();
+    let two = r.line(&d, 0, &spec("Hamburg\nfont")).unwrap();
+    assert_eq!(two.height, one.height * 2);
+    assert_eq!(two.width, one.width, "width of the wider line");
+    let lower_ink = two.rgba[one.height * two.width * 4..].chunks(4).any(|p| p[3] > 128);
+    assert!(lower_ink, "second line is drawn");
+    // Auto size measure: the widest line, in em.
+    let w1 = typorust::render::text_em_width(&d, 0, &[], "Hamburg").unwrap();
+    let w2 = typorust::render::text_em_width(&d, 0, &[], "font\nHamburg").unwrap();
+    assert!((w1 - w2).abs() < 1e-4 && w1 > 3.0 && w1 < 6.0, "{w1} {w2}");
+}
