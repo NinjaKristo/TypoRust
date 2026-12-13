@@ -590,3 +590,54 @@ fn light_text_edges_are_lifted_dark_text_left_alone() {
     let dark = edge_lut([255, 200, 120], [18, 18, 18]);
     assert!((0..256).all(|i| dark[i] as usize == i));
 }
+
+/// Every link and image in README.md points at something real: local files
+/// exist (and images are PNGs), #anchors match a heading, and GitHub links go
+/// to this repository's releases with an asset name the package produces.
+#[test]
+fn readme_links_and_images_resolve() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
+    let mut targets: Vec<String> = Vec::new();
+    for (open, close) in [("src=\"", '"'), ("href=\"", '"'), ("](", ')')] {
+        let mut rest = readme.as_str();
+        while let Some(i) = rest.find(open) {
+            rest = &rest[i + open.len()..];
+            let end = rest.find(close).unwrap();
+            targets.push(rest[..end].to_string());
+            rest = &rest[end..];
+        }
+    }
+    let anchors: Vec<String> = readme
+        .lines()
+        .filter(|l| l.starts_with('#'))
+        .map(|l| {
+            let t = l.trim_start_matches('#').trim().to_lowercase();
+            t.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').collect::<String>().replace(' ', "-")
+        })
+        .collect();
+    let repo = "https://github.com/NinjaKristo/TypoRust";
+    let mut local_images = 0;
+    for t in &targets {
+        if let Some(a) = t.strip_prefix('#') {
+            assert!(anchors.iter().any(|h| h == a), "README anchor #{a} has no heading");
+        } else if t.starts_with("http") {
+            if t.contains("github.com") {
+                assert!(t.starts_with(repo), "GitHub link to another repo: {t}");
+            }
+            if let Some(asset) = t.strip_prefix(&format!("{repo}/releases/latest/download/")) {
+                assert_eq!(asset, "TypoRust.exe", "release asset name");
+            }
+        } else {
+            let p = root.join(t);
+            assert!(p.is_file(), "README points at a missing file: {t}");
+            if t.ends_with(".png") {
+                let head = std::fs::read(&p).unwrap();
+                assert!(head.starts_with(b"\x89PNG\r\n\x1a\n"), "{t} is not a PNG");
+                local_images += 1;
+            }
+        }
+    }
+    // Icon plus the large screenshot plus the 2 x 3 grid (each image is also its own link).
+    assert!(local_images >= 1 + 2 * 7, "only {local_images} local images found");
+}

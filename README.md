@@ -33,7 +33,7 @@
 
 <table align="center">
   <tr>
-    <td align="center"><a href="docs/screenshots/2-list-light.png"><img src="docs/screenshots/2-list-light.png" width="420" alt="List view, all fonts"></a><br><sub>List · all fonts</sub></td>
+    <td align="center"><a href="docs/screenshots/2-list-light.png"><img src="docs/screenshots/2-list-light.png" width="420" alt="List view, all fonts"></a><br><sub>List View - Custom Background color</sub></td>
     <td align="center"><a href="docs/screenshots/3-categories.png"><img src="docs/screenshots/3-categories.png" width="420" alt="Categories view"></a><br><sub>Categories</sub></td>
   </tr>
   <tr>
@@ -91,7 +91,7 @@
 | Action                                                        | How                                                                                                                                                |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Switch view                                                   | top right eye button, or Shift+1 / Shift+2 / Shift+3 (Settings → Keyboard shortcuts)                                                              |
-| Search font family, typeface name, file name, category or tag | Type in**Search** (Ctrl+F)                                                                                                                   |
+| Search font family, typeface name, file name, category or tag | Type in **Search** (Ctrl+F)                                                                                                                 |
 | Change the preview text                                       | Type in the preview box (applies live). Right-click it for the built-in texts and your own (Settings → Display → Preview texts); empty = default |
 | Category view                                                 | Category drop-down (default 5 fonts shown, change in settings).After selection, backspace goes back to last category                               |
 | Density                                                       | Columns  and the px size control.- + smaller size Shift(- +) # of columns                                                                          |
@@ -125,19 +125,19 @@ beside it instead. `TYPORUST_DATA` overrides both.
 ## Colors (settings)
 
 * **Colors and cards**
-  
+
   * card line width (0 = no line)
   * stroke thickness
   * toolbar
   * background
 * Eye Dropper (click anywhere on the screen, including other windows; Esc cancels)
-  
+
   * color wheel
   * brightness
   * slider
   * hex field
 * Light and dark themes keep separate colors.
-  
+
   * Defaults: light theme = light gray page (#F6F6F6) with white cards
   * Dark theme = dark gray page (#303030) with black cards, no card line.
     *Default colours* returns to these.
@@ -259,4 +259,3 @@ Visual Studio C++ build tools (for the bundled SQLite). Nothing else.
 
 More detail, tests, packaging and the release checklist are in [BUILD.md](BUILD.md).
 License: MIT ([LICENSE](LICENSE)); dependencies in [THIRD_PARTY.md](THIRD_PARTY.md).
-
