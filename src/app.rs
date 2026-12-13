@@ -434,6 +434,8 @@ pub struct App {
     new_preview: String,
     /// Theme last handed to egui (the setting can change from several places).
     applied_theme: Option<Theme>,
+    /// Which drawing engine this run started with.
+    running_directx: bool,
     /// Setting shown highlighted in Settings (from a right-click menu), and
     /// whether Settings still has to scroll to it.
     settings_focus: Option<SetTarget>,
@@ -604,6 +606,7 @@ impl App {
             view_changing: None,
             new_preview: String::new(),
             applied_theme: None,
+            running_directx: cc.wgpu_render_state.is_some(),
             settings_focus: None,
             focus_scroll: false,
             last_text_w: 0.0,
@@ -2941,6 +2944,15 @@ impl App {
                 }
             });
             self.hl_end(ui, h, &[SetTarget::EdgeRing]);
+            ui.horizontal(|ui| {
+                ui.label("Drawing");
+                ui.selectable_value(&mut self.s.directx, false, "OpenGL");
+                ui.selectable_value(&mut self.s.directx, true, "DirectX")
+                    .on_hover_text("If letters show a glow or fringe that other programs don't have, try DirectX: some graphics drivers apply game effects (sharpening, FXAA, filters) to OpenGL programs. Takes effect after restarting TypoRust.");
+                if self.s.directx != self.running_directx {
+                    ui.weak("(restart TypoRust to switch)");
+                }
+            });
             ui.horizontal(|ui| {
                 ui.label("View");
                 for (id, name) in typorust::settings::VIEWS {

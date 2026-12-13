@@ -33,7 +33,7 @@
 - **Reset to last view / default view** right-click any empty space or the preview box (also under Settings → Preview texts). Default view = system theme, gray page with white cards, 3 columns, 28 px, font names hidden; Reset to last view undoes it
 - **Right-click to a setting** right-click a card, the page, the toolbar or a font name and pick its setting (e.g. *Card background colour…*); Settings opens there with it outlined
 - **Name contrast** font names and card family names (both default 10%) each have a contrast slider (Settings → Display)
-- **Monitor halo fix** a slider (Settings → Display) that adds a faint ring around letters to cancel the light or dark fringe some monitors' sharpening adds
+- **Glow fixes** a DirectX drawing option and a Monitor halo fix slider (Settings → Display) for PCs where the driver or monitor adds a glow around letters; see *If letters show a glow or fringe*. The halo fix is a slider (Settings → Display) that adds a faint ring around letters to cancel the light or dark fringe some monitors' sharpening adds
 - **Custom Shortcuts** customize in settings
 - **Custom colors**
 - **System (default) / Light / Dark themes**
@@ -200,6 +200,15 @@ The models measured on this machine are useful but imperfect, and their
 self-reported confidence is not calibrated (see PROGRESS.md). Treat AI
 results as suggestions, review them, and use manual assignment where it
 matters.
+
+## If letters show a glow or fringe
+
+On some PCs, letters (thin fonts especially) show a light glow on coloured cards, or a dark rim on dark cards, that other programs don't show. TypoRust draws exact pixels (a screenshot shows no glow), so the glow is added afterwards, either by the graphics driver or the monitor. Try these in order:
+
+1. **Settings → Display → Drawing → DirectX**, then restart TypoRust. By default TypoRust draws with OpenGL, and some graphics drivers apply game effects (sharpening, FXAA, filters, RTX HDR or Digital Vibrance) to OpenGL programs. DirectX avoids that.
+2. **Graphics driver settings for TypoRust.exe.** NVIDIA Control Panel → Manage 3D settings → Program settings → add TypoRust.exe: set Image Scaling / Image Sharpening and FXAA to Off and Antialiasing to "Application-controlled". In the NVIDIA app, turn off filters, RTX HDR and RTX Dynamic Vibrance for it. AMD: turn off Radeon Image Sharpening for it.
+3. **Monitor sharpness.** If the glow also shows in other programs, lower the monitor's Sharpness (often 0 or 50 is neutral) or turn off "super resolution", "clarity" or similar modes.
+4. **Settings → Display → Monitor halo fix.** If none of the above helps, raise this slider until the glow disappears. It adds a faint ring around the letters that cancels it out.
 
 ## Build
 

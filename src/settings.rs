@@ -77,6 +77,9 @@ pub struct Settings {
     /// Faint ring around letters that cancels monitor sharpening halos, 0 ..= 100 %.
     #[serde(default)]
     pub edge_ring: u8,
+    /// Draw with DirectX (wgpu) instead of OpenGL. Takes effect after a restart.
+    #[serde(default)]
+    pub directx: bool,
     /// Older name of the setting above (stored inverted); read once, then dropped.
     #[serde(skip_serializing)]
     pub family_transparency: Option<u8>,
@@ -125,6 +128,7 @@ impl Default for Settings {
             label_contrast: DEFAULT_LABEL_CONTRAST,
             family_contrast: DEFAULT_FAMILY_CONTRAST,
             edge_ring: 0,
+            directx: false,
             family_transparency: None,
             names_hidden: true,
             hide_names_shortcut: DEFAULT_HIDE_NAMES_SHORTCUT.into(),
