@@ -7,8 +7,8 @@
 <h3 align="center">A fast, offline font browser for Windows: the fonts are the interface.</h3>
 
 <p align="center">
-  Font browser for Windows 10 and 11. Every font you have, installed, in a folder or inside a .zip, drawn in its own typeface.
-  Your own preview text, a glyph viewer, categories, batch install, custom colours and themes, and optional local AI tagging.
+  Font browser for Windows 10 and 11. Installed, or in a folder/zip (with installer)
+  Your own preview text, a glyph viewer, categories, batch install, custom colours and themes, and optional local AI tagging/sorting.
   One <a href="https://github.com/NinjaKristo/TypoRust/releases/latest/download/TypoRust.exe">single exe</a>: no installer, no account, no internet.
 </p>
 
@@ -39,6 +39,10 @@
   <tr>
     <td align="center"><a href="docs/screenshots/4-cards-dark.png"><img src="docs/screenshots/4-cards-dark.png" width="420" alt="Cards view, dark theme"></a><br><sub>Cards · dark</sub></td>
     <td align="center"><a href="docs/screenshots/5-settings.png"><img src="docs/screenshots/5-settings.png" width="420" alt="Settings with colour wheel"></a><br><sub>Settings · colour wheel</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/6-multiline.png"><img src="docs/screenshots/6-multiline.png" width="420" alt="Cards view with a two-line preview text"></a><br><sub>Cards · multi-line text</sub></td>
+    <td align="center"><a href="docs/screenshots/7-glyphs.png"><img src="docs/screenshots/7-glyphs.png" width="420" alt="Glyph viewer showing every character a typeface draws"></a><br><sub>Glyph viewer</sub></td>
   </tr>
 </table>
 
@@ -121,19 +125,19 @@ beside it instead. `TYPORUST_DATA` overrides both.
 ## Colors (settings)
 
 * **Colors and cards**
-
+  
   * card line width (0 = no line)
   * stroke thickness
   * toolbar
   * background
 * Eye Dropper (click anywhere on the screen, including other windows; Esc cancels)
-
+  
   * color wheel
   * brightness
   * slider
   * hex field
 * Light and dark themes keep separate colors.
-
+  
   * Defaults: light theme = light gray page (#F6F6F6) with white cards
   * Dark theme = dark gray page (#303030) with black cards, no card line.
     *Default colours* returns to these.
@@ -255,3 +259,4 @@ Visual Studio C++ build tools (for the bundled SQLite). Nothing else.
 
 More detail, tests, packaging and the release checklist are in [BUILD.md](BUILD.md).
 License: MIT ([LICENSE](LICENSE)); dependencies in [THIRD_PARTY.md](THIRD_PARTY.md).
+
