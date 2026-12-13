@@ -422,6 +422,8 @@ pub struct App {
     view_changing: Option<std::time::Instant>,
     /// New custom preview text being typed in Settings.
     new_preview: String,
+    /// Theme last handed to egui (the setting can change from several places).
+    applied_theme: Option<Theme>,
     /// Setting shown highlighted in Settings (from a right-click menu), and
     /// whether Settings still has to scroll to it.
     settings_focus: Option<SetTarget>,
@@ -482,7 +484,7 @@ fn hl_begin(ui: &egui::Ui) -> (egui::layers::ShapeIdx, f32) {
 }
 
 /// What "Reset to last view" brings back.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct ViewSnap {
     view: String,
     columns: u8,
@@ -490,6 +492,33 @@ struct ViewSnap {
     category: String,
     sort: Sort,
     names_hidden: bool,
+    theme: Theme,
+    colors_light: typorust::settings::Palette,
+    colors_dark: typorust::settings::Palette,
+    card_line_width: f32,
+    label_contrast: u8,
+    family_contrast: u8,
+    /// Preview text, kept only by "Reset to default view" so going back
+    /// restores it; ordinary typing is not part of the view history.
+    text: Option<String>,
+}
+
+impl ViewSnap {
+    /// Same view, ignoring the stored preview text.
+    fn same(&self, o: &ViewSnap) -> bool {
+        self.view == o.view
+            && self.columns == o.columns
+            && self.px == o.px
+            && self.category == o.category
+            && self.sort == o.sort
+            && self.names_hidden == o.names_hidden
+            && self.theme == o.theme
+            && self.colors_light == o.colors_light
+            && self.colors_dark == o.colors_dark
+            && self.card_line_width == o.card_line_width
+            && self.label_contrast == o.label_contrast
+            && self.family_contrast == o.family_contrast
+    }
 }
 
 /// Glyph viewer for one typeface.
@@ -557,6 +586,7 @@ impl App {
             view_cur: None,
             view_changing: None,
             new_preview: String::new(),
+            applied_theme: None,
             settings_focus: None,
             focus_scroll: false,
             last_text_w: 0.0,
@@ -568,6 +598,7 @@ impl App {
         let _ = app.s.save();
         app.saved = serde_json::to_string(&app.s).unwrap_or_default();
         app.apply_theme(&cc.egui_ctx);
+        app.applied_theme = Some(app.s.theme);
         app.reload();
         app.start_scan(&cc.egui_ctx);
         // `TypoRust <folder|zip>` (e.g. "Open with") opens a temporary view.
@@ -1157,7 +1188,7 @@ impl App {
             }
             let has_digits = self.s.preview_text.trim_end().ends_with(typorust::settings::DIGITS);
             if ui
-                .selectable_label(has_digits, " # ")
+                .add(egui::Button::new(" # ").selected(has_digits))
                 .on_hover_text("Add 0123456789 to the preview text (click again to remove)")
                 .clicked()
             {
@@ -1417,6 +1448,12 @@ impl App {
             line: p.card_line.map(rgb).unwrap_or(over(v.widgets.noninteractive.bg_stroke.color, card)),
             toolbar: p.toolbar_bg.map(rgb).unwrap_or(over(v.panel_fill, Color32::BLACK)),
         }
+    }
+
+    /// Family-name colour on a card (contrast 0 = same as the card).
+    fn family_color_on(&self, surface: Color32) -> Color32 {
+        let fg = if luminance(surface) > 0.5 { Color32::BLACK } else { Color32::WHITE };
+        lerp_color(surface, fg, self.s.family_contrast.min(100) as f32 / 100.0)
     }
 
     /// Font-name colour on a given surface (contrast 0 = same as surface).
@@ -1744,11 +1781,11 @@ impl App {
         let mut out = CellOut::default();
         let border = Stroke::new(self.s.card_line_width, colors.line);
         let card_fill = colors.card;
-        let head_color = ink_on(colors.card).gamma_multiply(1.0 - self.s.family_transparency.min(100) as f32 / 100.0);
+        let head_color = self.family_color_on(colors.card);
         let card_items = [
             (SetTarget::Color(ColorField::CardBg), "Card background colour…"),
             (SetTarget::CardLine, "Card line…"),
-            (SetTarget::FamilyNames, "Family-name transparency…"),
+            (SetTarget::FamilyNames, "Family-name contrast…"),
         ];
         let has_last = !self.view_hist.is_empty();
         let mut card_pick: Option<Pick> = None;
@@ -1842,12 +1879,12 @@ impl App {
         let mut out = CellOut::default();
         let border = Stroke::new(self.s.card_line_width, colors.line);
         let card_fill = colors.card;
-        let head_color = ink_on(colors.card).gamma_multiply(1.0 - self.s.family_transparency.min(100) as f32 / 100.0);
+        let head_color = self.family_color_on(colors.card);
         let foot_color = ink_on(colors.card).gamma_multiply(0.8);
         let card_items = [
             (SetTarget::Color(ColorField::CardBg), "Card background colour…"),
             (SetTarget::CardLine, "Card line…"),
-            (SetTarget::FamilyNames, "Category-name transparency…"),
+            (SetTarget::FamilyNames, "Category-name contrast…"),
             (SetTarget::PerCategoryCard, "Typefaces per card…"),
         ];
         let has_last = !self.view_hist.is_empty();
@@ -2125,6 +2162,13 @@ impl App {
             category: self.s.category.clone(),
             sort: self.s.sort,
             names_hidden: self.s.names_hidden,
+            theme: self.s.theme,
+            colors_light: self.s.colors_light,
+            colors_dark: self.s.colors_dark,
+            card_line_width: self.s.card_line_width,
+            label_contrast: self.s.label_contrast,
+            family_contrast: self.s.family_contrast,
+            text: None,
         }
     }
 
@@ -2135,6 +2179,16 @@ impl App {
         self.s.category = v.category;
         self.s.sort = v.sort;
         self.s.names_hidden = v.names_hidden;
+        self.s.theme = v.theme;
+        self.s.colors_light = v.colors_light;
+        self.s.colors_dark = v.colors_dark;
+        self.s.card_line_width = v.card_line_width;
+        self.s.label_contrast = v.label_contrast;
+        self.s.family_contrast = v.family_contrast;
+        if let Some(t) = v.text {
+            self.s.preview_text = t;
+        }
+        self.editing_color_reset();
         self.back = None;
         self.dirty = true;
         self.scroll_to_selected = true;
@@ -2148,11 +2202,11 @@ impl App {
             self.view_cur = Some(now);
             return;
         };
-        if *cur == now {
+        if cur.same(&now) {
             self.view_changing = None;
             return;
         }
-        let discrete = cur.view != now.view || cur.category != now.category || cur.sort != now.sort || cur.names_hidden != now.names_hidden;
+        let discrete = cur.view != now.view || cur.category != now.category || cur.sort != now.sort || cur.names_hidden != now.names_hidden || cur.theme != now.theme;
         let since = *self.view_changing.get_or_insert_with(std::time::Instant::now);
         if discrete || since.elapsed() >= std::time::Duration::from_secs(1) {
             let old = self.view_cur.replace(now).unwrap();
@@ -2176,9 +2230,30 @@ impl App {
                 }
             }
             ViewAct::Default => {
+                // Everything that shapes the look goes back to its default;
+                // Reset to last view brings all of it (and the text) back.
+                let mut before = self.snap();
+                before.text = Some(self.s.preview_text.clone());
+                self.view_hist.push(before);
                 let d = Settings::default();
-                self.apply_snap(ViewSnap { view: d.view, columns: d.columns, px: d.preview_px, category: d.category, sort: d.sort, names_hidden: false });
-                self.s.preview_text = self.s.default_preview_text();
+                self.apply_snap(ViewSnap {
+                    view: d.view,
+                    columns: d.columns,
+                    px: d.preview_px,
+                    category: d.category,
+                    sort: d.sort,
+                    names_hidden: false,
+                    theme: d.theme,
+                    colors_light: d.colors_light,
+                    colors_dark: d.colors_dark,
+                    card_line_width: d.card_line_width,
+                    label_contrast: d.label_contrast,
+                    family_contrast: d.family_contrast,
+                    text: Some(self.s.default_preview_text()),
+                });
+                self.view_cur = Some(self.snap());
+                self.view_changing = None;
+                self.auto_undo = None;
             }
         }
     }
@@ -2199,6 +2274,11 @@ impl App {
             Pick::Set(t) => self.go_setting(t),
             Pick::View(v) => self.view_action(v),
         }
+    }
+
+    /// The colour wheel re-reads its colour after colours change from outside.
+    fn editing_color_reset(&mut self) {
+        self.wheel_state = None;
     }
 
     /// Open Settings at one option and highlight it.
@@ -2254,7 +2334,7 @@ impl App {
 
     /// Right-click menu of the preview box: pick a preview text.
     fn preview_menu(&mut self, resp: &egui::Response) {
-        let mut go = false;
+        let (mut go, mut reset) = (false, false);
         resp.context_menu(|ui| {
             ui.weak("Preview text");
             let def = self.s.default_preview;
@@ -2287,6 +2367,11 @@ impl App {
                 go = true;
                 ui.close();
             }
+            ui.separator();
+            if ui.button("Reset to default view").on_hover_text(DEFAULT_VIEW_HINT).clicked() {
+                reset = true;
+                ui.close();
+            }
             if let Some(t) = pick {
                 self.s.preview_text = t;
                 ui.close();
@@ -2294,6 +2379,9 @@ impl App {
         });
         if go {
             self.go_setting(SetTarget::PreviewTexts);
+        }
+        if reset {
+            self.view_action(ViewAct::Default);
         }
     }
 
@@ -2773,9 +2861,7 @@ impl App {
                 ui.selectable_value(&mut self.s.theme, Theme::System, "System");
                 ui.selectable_value(&mut self.s.theme, Theme::Light, "Light");
                 ui.selectable_value(&mut self.s.theme, Theme::Dark, "Dark");
-                if before != self.s.theme {
-                    self.apply_theme(ctx);
-                }
+                let _ = (before, ctx);
             });
             self.hl_end(ui, h, &[SetTarget::Theme]);
             let h = hl_begin(ui);
@@ -2794,7 +2880,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label("Font-name contrast");
                 ui.add(egui::Slider::new(&mut self.s.label_contrast, 0..=100).suffix("%"))
-                    .on_hover_text("How strongly the small font names under each specimen stand out. 0% = invisible, 100% = black on white (or white on black in dark mode). Saved automatically.");
+                    .on_hover_text("How strongly the small font names under each specimen stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 12%.");
                 if self.s.names_hidden {
                     ui.weak("(names are hidden by the eye button right now)");
                 }
@@ -2802,9 +2888,9 @@ impl App {
             self.hl_end(ui, h, &[SetTarget::FontNames]);
             let h = hl_begin(ui);
             ui.horizontal(|ui| {
-                ui.label("Family-name transparency");
-                ui.add(egui::Slider::new(&mut self.s.family_transparency, 0..=100).suffix("%"))
-                    .on_hover_text("How faint the font-family name and count at the top of each card are. 0% = solid, 100% = invisible. Default 60%.");
+                ui.label("Family-name contrast");
+                ui.add(egui::Slider::new(&mut self.s.family_contrast, 0..=100).suffix("%"))
+                    .on_hover_text("How strongly the font-family name and count at the top of each card stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 40%.");
             });
             self.hl_end(ui, h, &[SetTarget::FamilyNames]);
             ui.horizontal(|ui| {
@@ -2870,7 +2956,7 @@ impl App {
                 if ui.add_enabled(!self.view_hist.is_empty(), egui::Button::new("Reset to last view")).on_hover_text("Back to the view before the last change").clicked() {
                     view_act = Some(ViewAct::Last);
                 }
-                if ui.button("Reset to default view").on_hover_text("Cards, All fonts, 3 columns, 28 px, A–Z, names shown, default preview text").clicked() {
+                if ui.button("Reset to default view").on_hover_text(DEFAULT_VIEW_HINT).clicked() {
                     view_act = Some(ViewAct::Default);
                 }
             });
@@ -3566,6 +3652,8 @@ enum ViewAct {
     Default,
 }
 
+const DEFAULT_VIEW_HINT: &str = "Everything back to the defaults: dark theme, default colours, no card line, Cards, All fonts, 3 columns, 28 px, A–Z, names shown with default contrast, default preview text. Reset to last view undoes it.";
+
 /// "Reset to last view" / "Reset to default view" menu entries.
 fn view_menu_items(ui: &mut egui::Ui, has_last: bool) -> Option<ViewAct> {
     let mut a = None;
@@ -3577,7 +3665,7 @@ fn view_menu_items(ui: &mut egui::Ui, has_last: bool) -> Option<ViewAct> {
     {
         a = Some(ViewAct::Last);
     }
-    if ui.button("Reset to default view").on_hover_text("Cards, All fonts, 3 columns, 28 px, A–Z, names shown, default preview text").clicked() {
+    if ui.button("Reset to default view").on_hover_text(DEFAULT_VIEW_HINT).clicked() {
         a = Some(ViewAct::Default);
     }
     if a.is_some() {
@@ -3702,6 +3790,10 @@ impl eframe::App for App {
         self.poll(&ctx);
         self.poll_eyedropper(&ctx);
         self.handle_keys(&ctx);
+        if self.applied_theme != Some(self.s.theme) {
+            self.apply_theme(&ctx);
+            self.applied_theme = Some(self.s.theme);
+        }
         let colors = self.colors(&ctx);
         egui::Panel::top("toolbar")
             .frame(egui::Frame::side_top_panel(ui.style()).fill(colors.toolbar).inner_margin(egui::Margin::symmetric(6, 4)))

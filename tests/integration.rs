@@ -562,3 +562,16 @@ fn old_builtin_preview_text_is_replaced() {
     assert_eq!(s.preview_texts.len(), 5);
     assert_eq!(s.preview_texts[s.default_preview], "Mine");
 }
+
+#[test]
+fn family_name_setting_is_contrast_like_font_names() {
+    let s: typorust::settings::Settings = serde_json::from_str(r#"{"family_transparency": 70}"#).unwrap();
+    let mut s = s;
+    s.migrate();
+    assert_eq!(s.family_contrast, 30, "70% transparent = 30% contrast");
+    assert!(!serde_json::to_string(&s).unwrap().contains("family_transparency"));
+    let d = typorust::settings::Settings::default();
+    assert_eq!(d.family_contrast, 40);
+    assert_eq!(d.theme, typorust::settings::Theme::Dark);
+    assert_eq!(d.columns, 3);
+}

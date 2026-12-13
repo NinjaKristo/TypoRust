@@ -71,8 +71,12 @@ pub struct Settings {
     pub vision: VisionSettings,
     /// Contrast of the font-name labels, 0 (invisible) ..= 100 (full).
     pub label_contrast: u8,
-    /// Transparency of the font-family name and count on cards, 0 ..= 100 %.
-    pub family_transparency: u8,
+    /// Contrast of the font-family name and count on cards, 0 (invisible)
+    /// ..= 100 (full), like `label_contrast`.
+    pub family_contrast: u8,
+    /// Older name of the setting above (stored inverted); read once, then dropped.
+    #[serde(skip_serializing)]
+    pub family_transparency: Option<u8>,
     /// Font names hidden (eye button); `label_contrast` is kept for showing again.
     pub names_hidden: bool,
     /// Shortcut that toggles `names_hidden`, e.g. "Ctrl+Shift+Backslash".
@@ -109,14 +113,15 @@ impl Default for Settings {
             preview_px: 28.0,
             category: "everything".into(),
             sort: Sort::Family,
-            theme: Theme::System,
+            theme: Theme::Dark,
             folders: Vec::new(),
             include_installed: true,
             show_separators: false,
             system_in_views: false,
             vision: VisionSettings::default(),
             label_contrast: 12,
-            family_transparency: 60,
+            family_contrast: DEFAULT_FAMILY_CONTRAST,
+            family_transparency: None,
             names_hidden: false,
             hide_names_shortcut: DEFAULT_HIDE_NAMES_SHORTCUT.into(),
             view: "cards".into(),
@@ -175,6 +180,9 @@ impl Settings {
             .unwrap_or_else(|| PREVIEW_TEXTS[0].into())
     }
 }
+
+/// Default contrast of the family name on cards (40% = fairly faint).
+pub const DEFAULT_FAMILY_CONTRAST: u8 = 40;
 
 pub const SETTINGS_VERSION: u32 = 4;
 pub const DEFAULT_HIDE_NAMES_SHORTCUT: &str = "Ctrl+Shift+Backslash";
@@ -255,7 +263,10 @@ impl Settings {
             self.card_line_width = 0.0;
         }
         self.category_card_count = self.category_card_count.clamp(1, 50);
-        self.family_transparency = self.family_transparency.min(100);
+        if let Some(t) = self.family_transparency.take() {
+            self.family_contrast = 100 - t.min(100);
+        }
+        self.family_contrast = self.family_contrast.min(100);
         // Built-in preview texts always come first; your own follow. The
         // chosen default is kept by its text, so new built-ins don't move it.
         let def_text = self

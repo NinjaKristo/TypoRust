@@ -30,12 +30,12 @@
 - **Preview texts** fox/dog pangram, Lorem ipsum, "Sphinx of black quartz…", AaBbCcDdEeFf / 0123456789 on two lines, plus your own; right-click the preview box. An empty box uses the default.
 - **Auto** button next to px picks columns and size together: as many columns as fit the preview text for 9 in 10 fonts at a size that suits the window width (Undo / Ctrl+Z goes back); **#** adds 0123456789 to the preview text
 - **Multi-line preview** up to 6 lines (Enter); the box shows 2 and scrolls
-- **Reset to last view / default view** right-click any empty space (also under Settings → Preview texts)
+- **Reset to last view / default view** right-click any empty space or the preview box (also under Settings → Preview texts). Default view = dark theme, default colours, 3 columns, 28 px; Reset to last view undoes it
 - **Right-click to a setting** right-click a card, the page, the toolbar or a font name and pick its setting (e.g. *Card background colour…*); Settings opens there with it outlined
-- **Family-name transparency** card titles are 60% transparent by default (Settings → Display)
+- **Name contrast** font names (default 12%) and card family names (default 40%) each have a contrast slider (Settings → Display)
 - **Custom Shortcuts** customize in settings
 - **Custom colors**
-- **Light/Dark/System themes**
+- **Dark (default) / Light / System themes**
 - **Search** by font family, typeface, file name, category, or tag;
 - **local AI** sorting. optional, vision model tags and categorizes.
 - **Private and offline:** no telemetry, no network, no account. Read-only
