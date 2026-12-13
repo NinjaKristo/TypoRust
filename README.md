@@ -1,20 +1,44 @@
-<h1 align="center">
-  <img src="assets/icon.png" width="120" alt="TypoRust icon" align="center">
-   TypoRust
-</h1>
+<p align="center">
+  <img src="assets/icon.png" width="160" alt="TypoRust icon">
+</p>
 
-<p align="center"><b>A fast, offline font browser for Windows: the fonts are the interface.</b></p>
+<h1 align="center">TypoRust</h1>
 
-<table>
+<h3 align="center">A fast, offline font browser for Windows: the fonts are the interface.</h3>
+
+<p align="center">
+  Font browser for Windows 10 and 11. Every font you have, installed, in a folder or inside a .zip, drawn in its own typeface.
+  Your own preview text, a glyph viewer, categories, batch install, custom colours and themes, and optional local AI tagging.
+  One <a href="https://github.com/NinjaKristo/TypoRust/releases/latest/download/TypoRust.exe">single exe</a>: no installer, no account, no internet.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-555" alt="platform: Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a7bbb" alt="license: MIT"></a>
+  <a href="https://github.com/NinjaKristo/TypoRust/releases/latest"><img src="https://img.shields.io/github/v/release/NinjaKristo/TypoRust?label=release" alt="latest release"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/NinjaKristo/TypoRust/releases/latest/download/TypoRust.exe"><b>Download TypoRust.exe</b></a> ·
+  <a href="https://github.com/NinjaKristo/TypoRust/releases">Releases</a> ·
+  <a href="#highlights">Features</a> ·
+  <a href="#use">How to use</a> ·
+  <a href="#build">Build</a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/1-cards-light.png"><img src="docs/screenshots/1-cards-light.png" width="860" alt="Cards view, light theme, custom text"></a><br>
+  <sub>Cards · light · custom text</sub>
+</p>
+
+<table align="center">
   <tr>
-    <td align="center"><a href="docs/screenshots/1-cards-light.png"><img src="docs/screenshots/1-cards-light.png" width="300" alt="Cards view, light theme, custom text"></a><br><sub>Cards · light · custom text</sub></td>
-    <td align="center"><a href="docs/screenshots/2-list-light.png"><img src="docs/screenshots/2-list-light.png" width="300" alt="List view, all fonts"></a><br><sub>List · all fonts</sub></td>
-    <td align="center"><a href="docs/screenshots/3-categories.png"><img src="docs/screenshots/3-categories.png" width="300" alt="Categories view"></a><br><sub>Categories</sub></td>
+    <td align="center"><a href="docs/screenshots/2-list-light.png"><img src="docs/screenshots/2-list-light.png" width="420" alt="List view, all fonts"></a><br><sub>List · all fonts</sub></td>
+    <td align="center"><a href="docs/screenshots/3-categories.png"><img src="docs/screenshots/3-categories.png" width="420" alt="Categories view"></a><br><sub>Categories</sub></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/screenshots/4-cards-dark.png"><img src="docs/screenshots/4-cards-dark.png" width="300" alt="Cards view, dark theme"></a><br><sub>Cards · dark</sub></td>
-    <td align="center"><a href="docs/screenshots/5-settings.png"><img src="docs/screenshots/5-settings.png" width="300" alt="Settings with colour wheel"></a><br><sub>Settings · colour wheel</sub></td>
-    <td></td>
+    <td align="center"><a href="docs/screenshots/4-cards-dark.png"><img src="docs/screenshots/4-cards-dark.png" width="420" alt="Cards view, dark theme"></a><br><sub>Cards · dark</sub></td>
+    <td align="center"><a href="docs/screenshots/5-settings.png"><img src="docs/screenshots/5-settings.png" width="420" alt="Settings with colour wheel"></a><br><sub>Settings · colour wheel</sub></td>
   </tr>
 </table>
 
@@ -41,7 +65,7 @@
 - **local AI** sorting. optional, vision model tags and categorizes.
 - **Private and offline:** no telemetry, no network, no account. Read-only
   except the install you confirm.
-- **Portable**: single exe.
+- **Portable**: [single exe](https://github.com/NinjaKristo/TypoRust/releases/latest/download/TypoRust.exe), no installer. Put it anywhere and run it.
 
 ## Details
 
@@ -212,5 +236,28 @@ On some PCs, letters (thin fonts especially) show a light glow on coloured cards
 
 ## Build
 
-See [BUILD.md](BUILD.md). License: MIT ([LICENSE](LICENSE)); dependencies in
-[THIRD_PARTY.md](THIRD_PARTY.md).
+Most people don't need to build anything: [download TypoRust.exe](https://github.com/NinjaKristo/TypoRust/releases/latest/download/TypoRust.exe) and run it.
+To build it yourself, pick whichever is easiest:
+
+**1. One command (Rust installed).** Builds and installs `TypoRust.exe` into `%USERPROFILE%\.cargo\bin`:
+
+```powershell
+cargo install --git https://github.com/NinjaKristo/TypoRust --locked
+```
+
+**2. From a clone.**
+
+```powershell
+git clone https://github.com/NinjaKristo/TypoRust.git
+cd TypoRust
+cargo build --release          # target\release\TypoRust.exe
+```
+
+You need Windows 10/11 x64, [Rust](https://rustup.rs) (stable, MSVC toolchain) and the
+Visual Studio C++ build tools (for the bundled SQLite). Nothing else.
+
+**3. Ask your coding agent.** No Rust setup? Point any coding agent at this repo and say
+*"build TypoRust.exe for me"*. It's a plain `cargo build --release`, so it will find its way.
+
+More detail, tests, packaging and the release checklist are in [BUILD.md](BUILD.md).
+License: MIT ([LICENSE](LICENSE)); dependencies in [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -7,7 +7,7 @@
 - MSVC build tools (needed for the bundled SQLite C source)
 
 No other runtime is required. The exe has no installer and no DLL dependencies
-beyond Windows and OpenGL drivers.
+beyond Windows and its graphics drivers (OpenGL by default, DirectX 12 optional).
 
 ## Commands
 
