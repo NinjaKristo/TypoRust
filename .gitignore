@@ -10,3 +10,7 @@ vision_probe_specimen.png
 # Local-only: original build prompt and analysis-setup notes.
 /START.md
 /docs/REA_FINDINGS.md
+
+# your own shortcut and folder icon
+*.lnk
+desktop.ini

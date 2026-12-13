@@ -1,6 +1,6 @@
 <h1 align="center">
   <img src="assets/icon.png" width="120" alt="TypoRust icon" align="center">
-  &nbsp;TypoRust
+   TypoRust
 </h1>
 
 <p align="center"><b>A fast, offline font browser for Windows: the fonts are the interface.</b></p>
@@ -20,30 +20,27 @@
 
 ## Highlights
 
-- **Three views:** Cards (each font family in one card, bricklayer layout),
-  List (dense specimen grid) and Categories (a sample card per category).
-  Switch with Shift+1 / Shift+2 / Shift+3.
+- **Three views:** Cards - List - Categories
+  Switch with shortcuts.  customize size and # of columns easily.
 - **Real specimens:** every typeface is drawn with its own font file; type
   your own preview text, and missing characters are outlined in red.
-- **View a folder or .zip without installing it**, then click, Shift+click or
-  click a family name to mark typefaces, and **batch-install** the marked ones
-  (per user, after you confirm). Ctrl+Z / Ctrl+Y undo and redo marking; marks
-  survive restarts.
-- **Shortcuts:** `-` / `=` font size, Shift+`-` / Shift+`=` columns,
-  Ctrl+Shift+\ hide names, Ctrl+F search, arrows to move, Enter for details,
-  Ctrl+C copy name, Backspace back to Categories. Changeable in Settings.
-- **Your colours:** page, card, card line and toolbar colours with a colour
-  wheel and screen eyedropper; separate light and dark themes.
-- **Search** by font family, typeface, file name, category or tag; automatic
-  categories, optional local AI sorting.
+- **View/Install fonts in a folder or .zip**  in a temp view mode
+- **Batch Install** select singly, whole font family, or shift click grouping, won't lose your selections.
+- **Custom Shortcuts** customize in settings
+- **Custom colors**
+- **Light/Dark/System themes**
+- **Search** by font family, typeface, file name, category, or tag;
+- **local AI** sorting. optional, vision model tags and categorizes.
 - **Private and offline:** no telemetry, no network, no account. Read-only
-  except the install you confirm. Portable: one exe.
+  except the install you confirm.
+- **Portable**: single exe.
 
 ## Details
 
 - Renders every typeface **with its own font file**. Browsing never installs
-  or registers anything, and no fallback font is shown in its place. Characters a typeface
-  lacks are outlined in red. Symbol and non-Latin typefaces show a sample of
+  or registers anything.
+- Characters a typeface lacks are outlined in red.
+- Symbol and non-Latin typefaces show a sample of
   glyphs they actually contain, labelled "glyph sample".
 - Indexes installed fonts (Windows and per-user) plus any folders you add,
   recursively. Supports TTF, OTF, TTC and OTC, including every typeface in a
@@ -52,22 +49,22 @@
 - Read-only by default: no uninstall, move, delete or modification of fonts.
   The single exception is **Install marked fonts** in a temporary view, which
   you start and confirm yourself (see below).
-- No telemetry, no network access during normal use, no account.
+- No telemetry, no network access during normal use, no account, no trial, no payment.
 
 ## Use
 
-| Action | How |
-|---|---|
-| Switch view | View selector left of the eye button, or Shift+1 / Shift+2 / Shift+3 (changeable in Settings → Keyboard shortcuts) |
-| Search font family, typeface name, file name, category or tag | Type in **Search** (Ctrl+F) |
-| Change the specimen text | Type in the preview box (applies live) |
-| Category view | Category drop-down. *All fonts* (default) shows everything. *All design fonts* hides system fonts, symbols and unclassified typefaces (Settings → Categories). Tags (slab, rounded, geometric, …) are listed at the bottom. |
-| Density | Columns drop-down (Auto, 1–8; default 3) and the px size control. Keys: `-` / `=` smaller / larger (2 px), Shift+`-` / Shift+`=` one column fewer / more |
-| Hide / show the font names | Eye button left of `...`, or Ctrl+Shift+\ (changeable in Settings → Keyboard shortcuts). Name contrast itself (default 12%) is in Settings → Display |
-| Navigate | Arrow keys, PageUp/PageDown, Home/End; Enter opens details; Ctrl+C copies the name |
-| Details, glyph map, reveal file, copy name, assign category | Right-click a specimen (double-click opens details) |
-| Look at a folder or .zip without adding it | `...` → *Temp view of folder/zip* → Folder… / Zip file…, drag it onto the window, or `TypoRust.exe <folder-or-zip>` |
-| Settings: font sources, categories, theme, order, font-name contrast, AI sorting | `...` → *Settings…* |
+| Action                                                        | How                                                                                                                                            |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Switch view                                                   | top right eye button, or Shift+1 / Shift+2 / Shift+3 (Settings → Keyboard shortcuts)                                                          |
+| Search font family, typeface name, file name, category or tag | Type in**Search** (Ctrl+F)                                                                                                               |
+| Change the preview text                                      | Type in the preview box (applies live)                                                                                                         |
+| Category view                                                 | Category drop-down (default 5 fonts shown, change in settings).After selection, backspace goes back to last category                     |
+| Density                                                       | Columns  and the px size control.- + smaller size Shift(- +) # of columns                                                         |
+| Hide / show the font names                                    | Eye button (top right)*or*Ctrl+Shift+\                                                                                                |
+| Navigate                                                      | Arrow keys, PageUp/PageDown, Home/End; Enter opens details; Ctrl+C copies the name                                                             |
+| Details, glyph map, reveal file, copy name, assign category   | Right-click a specimen (double-click opens details)                                                                                            |
+| Look at a folder or .zip without adding it                    | `...` → *Temp view of folder/zip* → Folder… / Zip file…  or drag it onto the window, or `TypoRust.exe ` |
+|                                                               |                                                                                                                                                |
 
 Settings and the index are kept in `%LOCALAPPDATA%\TypoRust`. If a file named
 `portable` sits next to `TypoRust.exe`, they are kept in `TypoRust-data\`
@@ -88,17 +85,27 @@ beside it instead. `TYPORUST_DATA` overrides both.
   opens the whole category as cards; **Backspace** (or *← Categories*) returns
   to the overview at the same scroll position.
 
-## Colours
+## Colors (settings)
 
-Settings → *Colors and cards*: card line width (0 = no line), and page,
-card, card-line and toolbar colours, each with a colour wheel, brightness
-slider, hex field and a screen **eyedropper** (click anywhere on the screen,
-including other windows; Esc cancels). Light and dark themes keep separate
-colours. Defaults: light theme = light gray page (#F6F6F6) with white cards,
-dark theme = dark gray page (#303030) with black cards, no card line.
-*Default colours* returns to these. *Black page, white cards, no line* sets a high-contrast look (reversed
-in the dark theme). Specimen and name colours adapt automatically to the
-surface they sit on.
+* **Colors and cards**
+  
+  * card line width (0 = no line)
+  * stroke thickness
+  * toolbar
+  * background
+* Eye Dropper (click anywhere on the screen, including other windows; Esc cancels)
+  
+  * color wheel
+  * brightness
+  * slider
+  * hex field
+* Light and dark themes keep separate colors.
+  
+  * Defaults: light theme = light gray page (#F6F6F6) with white cards
+  * Dark theme = dark gray page (#303030) with black cards, no card line.
+    *Default colours* returns to these.
+    *Black page, white cards, no line* sets a high-contrast look (reversed in the dark theme). Di and name colors adapt automatically to the
+    background.
 
 ## Font sources
 
@@ -106,11 +113,11 @@ Your library is the installed fonts (Windows and per-user, can be switched
 off) plus every folder you add in Settings → Font sources. Folders are
 searched recursively and only read.
 
-## Temporary view and installing
-
 A temporary view shows only the fonts in one folder or .zip, without adding
 them to your library. Zips are read in memory; nothing is extracted. Fonts
 already installed on this PC are labelled "already installed".
+
+## Temporary view and installing
 
 The bar under the toolbar shows the full path of the folder or zip followed by
 "*A* families / *B* files" (hover it for the typeface count). **Mark for install** is on by default: a
@@ -188,3 +195,4 @@ matters.
 
 See [BUILD.md](BUILD.md). License: MIT ([LICENSE](LICENSE)); dependencies in
 [THIRD_PARTY.md](THIRD_PARTY.md).
+
