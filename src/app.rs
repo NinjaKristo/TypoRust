@@ -41,6 +41,8 @@ struct CellCtx {
     cat_list: Vec<(String, String)>,
     temp_info: Option<(HashSet<String>, HashSet<String>)>,
     has_last_view: bool,
+    /// "Go to setting" entries for the specimen right-click menu.
+    settings_items: Vec<(SetTarget, &'static str)>,
 }
 
 /// Interactions collected while drawing cells.
@@ -420,12 +422,63 @@ pub struct App {
     view_changing: Option<std::time::Instant>,
     /// New custom preview text being typed in Settings.
     new_preview: String,
+    /// Setting shown highlighted in Settings (from a right-click menu), and
+    /// whether Settings still has to scroll to it.
+    settings_focus: Option<SetTarget>,
+    focus_scroll: bool,
     /// Width (points) available to one specimen line, and the width of the
     /// whole view, from the last frame.
     last_text_w: f32,
     last_view_w: f32,
     /// Size before and after the last automatic sizing, for its Undo.
     auto_undo: Option<(f32, f32)>,
+}
+
+/// A setting in the Settings window that a right-click menu can jump to.
+#[derive(Clone, Copy, PartialEq)]
+enum SetTarget {
+    Color(ColorField),
+    CardLine,
+    FamilyNames,
+    FontNames,
+    Theme,
+    Order,
+    PerCategoryCard,
+    Separators,
+    Shortcuts,
+    PreviewTexts,
+}
+
+/// What a right-click menu on a card, bar or the page chose.
+#[derive(Clone, Copy)]
+enum Pick {
+    Set(SetTarget),
+    View(ViewAct),
+}
+
+/// "Go to setting" entries followed by the view resets.
+fn pick_menu(ui: &mut egui::Ui, items: &[(SetTarget, &str)], has_last: bool) -> Option<Pick> {
+    let mut a = None;
+    for (t, label) in items {
+        if ui.button(*label).on_hover_text("Opens Settings at this option").clicked() {
+            a = Some(Pick::Set(*t));
+        }
+    }
+    if !items.is_empty() {
+        ui.separator();
+    }
+    if let Some(v) = view_menu_items(ui, has_last) {
+        a = Some(Pick::View(v));
+    }
+    if a.is_some() {
+        ui.close();
+    }
+    a
+}
+
+/// Start of a block in Settings that can be highlighted (see `hl_end`).
+fn hl_begin(ui: &egui::Ui) -> (egui::layers::ShapeIdx, f32) {
+    (ui.painter().add(egui::Shape::Noop), ui.cursor().min.y)
 }
 
 /// What "Reset to last view" brings back.
@@ -504,6 +557,8 @@ impl App {
             view_cur: None,
             view_changing: None,
             new_preview: String::new(),
+            settings_focus: None,
+            focus_scroll: false,
             last_text_w: 0.0,
             last_view_w: 0.0,
             auto_undo: None,
@@ -1119,7 +1174,7 @@ impl App {
                 .auto_shrink([true, true])
                 .show(ui, |ui| {
                     ui.add(egui::TextEdit::multiline(&mut self.s.preview_text).hint_text(def).desired_rows(1).desired_width(w - 24.0))
-                        .on_hover_text("Preview text. Enter starts a new line (up to 6 lines; the box shows 2, scroll or use the arrow keys). Right-click for other texts and Auto size; leave it empty for the default.")
+                        .on_hover_text("Preview text. Enter starts a new line (up to 6 lines; the box shows 2, scroll or use the arrow keys). Right-click for other texts; leave it empty for the default.")
                 })
                 .inner;
             if self.s.preview_text.matches('\n').count() > typorust::settings::MAX_BREAKS {
@@ -1387,6 +1442,15 @@ impl App {
             cat_list: self.cats.iter().filter(|c| c.merged_into.is_none()).map(|c| (c.id.clone(), c.name.clone())).collect(),
             temp_info: self.temp.as_ref().map(|t| (t.marks.clone(), t.installed.clone())),
             has_last_view: !self.view_hist.is_empty(),
+            settings_items: {
+                let mut v = vec![(SetTarget::FontNames, "Font-name contrast…")];
+                if self.s.view == "list" {
+                    v.extend(self.page_items());
+                } else {
+                    v.push((SetTarget::Color(ColorField::CardBg), "Card background colour…"));
+                }
+                v
+            },
         }
     }
 
@@ -1457,7 +1521,7 @@ impl App {
         let has_manual = f.manual.is_some();
         let in_temp = cc.temp_info.is_some();
         resp.context_menu(|ui| {
-            if let Some(a) = face_menu(ui, &cc.cat_list, has_manual, in_temp, marked, cc.has_last_view) {
+            if let Some(a) = face_menu(ui, &cc.cat_list, has_manual, in_temp, marked, cc.has_last_view, &cc.settings_items) {
                 out.menu = Some((key.clone(), a));
             }
         });
@@ -1680,7 +1744,14 @@ impl App {
         let mut out = CellOut::default();
         let border = Stroke::new(self.s.card_line_width, colors.line);
         let card_fill = colors.card;
-        let head_color = ink_on(colors.card).gamma_multiply(0.8);
+        let head_color = ink_on(colors.card).gamma_multiply(1.0 - self.s.family_transparency.min(100) as f32 / 100.0);
+        let card_items = [
+            (SetTarget::Color(ColorField::CardBg), "Card background colour…"),
+            (SetTarget::CardLine, "Card line…"),
+            (SetTarget::FamilyNames, "Family-name transparency…"),
+        ];
+        let has_last = !self.view_hist.is_empty();
+        let mut card_pick: Option<Pick> = None;
         let res = area.show_viewport(ui, |ui, viewport| {
             ui.set_min_size(Vec2::new(width, total + margin * 2.0));
             let origin = ui.min_rect().min;
@@ -1692,6 +1763,12 @@ impl App {
                 }
                 let rect = r.translate(origin.to_vec2());
                 ui.painter().rect(rect, 4.0, card_fill, border, egui::StrokeKind::Inside);
+                let card_resp = ui.interact(rect, egui::Id::unique(("card", c.group, c.col, c.row_start)), Sense::click());
+                card_resp.context_menu(|ui| {
+                    if let Some(p) = pick_menu(ui, &card_items, has_last) {
+                        card_pick = Some(p);
+                    }
+                });
                 let (fam, items) = (&self.groups[c.group].0, &self.groups[c.group].1);
                 let title = if c.continued {
                     format!("{fam}  (continued)")
@@ -1736,6 +1813,9 @@ impl App {
         if let Some(c) = cards.iter().filter(|c| margin + c.y + c.h > top).min_by(|a, b| a.y.total_cmp(&b.y).then(a.col.cmp(&b.col))) {
             self.cards_anchor.1 = c.group;
         }
+        if let Some(p) = card_pick {
+            self.run_pick(p);
+        }
         self.finish_cells(&ctx, out);
     }
 
@@ -1762,7 +1842,16 @@ impl App {
         let mut out = CellOut::default();
         let border = Stroke::new(self.s.card_line_width, colors.line);
         let card_fill = colors.card;
-        let head_color = ink_on(colors.card).gamma_multiply(0.8);
+        let head_color = ink_on(colors.card).gamma_multiply(1.0 - self.s.family_transparency.min(100) as f32 / 100.0);
+        let foot_color = ink_on(colors.card).gamma_multiply(0.8);
+        let card_items = [
+            (SetTarget::Color(ColorField::CardBg), "Card background colour…"),
+            (SetTarget::CardLine, "Card line…"),
+            (SetTarget::FamilyNames, "Category-name transparency…"),
+            (SetTarget::PerCategoryCard, "Typefaces per card…"),
+        ];
+        let has_last = !self.view_hist.is_empty();
+        let mut card_pick: Option<Pick> = None;
         let mut open: Option<String> = None;
         let cards = self.cat_cards.clone();
         let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("categories");
@@ -1780,6 +1869,12 @@ impl App {
                 }
                 let rect = local.translate(origin.to_vec2());
                 ui.painter().rect(rect, 4.0, card_fill, border, egui::StrokeKind::Inside);
+                let card_resp = ui.interact(rect, egui::Id::unique(("catcard", i)), Sense::click());
+                card_resp.context_menu(|ui| {
+                    if let Some(p) = pick_menu(ui, &card_items, has_last) {
+                        card_pick = Some(p);
+                    }
+                });
                 ui.painter().with_clip_rect(rect.shrink(4.0)).text(
                     rect.min + Vec2::new(PAD + 2.0, CARD_PAD + 3.0),
                     egui::Align2::LEFT_TOP,
@@ -1794,7 +1889,7 @@ impl App {
                 let foot = Rect::from_min_size(Pos2::new(rect.min.x + PAD, rect.max.y - CARD_FOOTER - 2.0), Vec2::new(card_w - PAD * 2.0, CARD_FOOTER - 2.0));
                 let others = count.saturating_sub(samples.len());
                 if others > 0 {
-                    let b = ui.put(foot, egui::Button::new(egui::RichText::new(format!("See other {others} →")).color(head_color)).frame(false));
+                    let b = ui.put(foot, egui::Button::new(egui::RichText::new(format!("See other {others} →")).color(foot_color)).frame(false));
                     if b.on_hover_text("Show the whole category as cards. Backspace brings you back here.").clicked() {
                         open = Some(id.clone());
                     }
@@ -1802,6 +1897,9 @@ impl App {
             }
         });
         let off = res.state.clamped_offset().y;
+        if let Some(p) = card_pick {
+            self.run_pick(p);
+        }
         if let Some(id) = open {
             self.back = Some((self.s.category.clone(), off));
             self.s.category = id;
@@ -1824,6 +1922,7 @@ impl App {
             MenuAction::ToggleMark => self.toggle_mark(&k),
             MenuAction::Glyphs => self.open_glyphs(&k),
             MenuAction::View(v) => self.view_action(v),
+            MenuAction::Setting(t) => self.go_setting(t),
         }
     }
 
@@ -2084,19 +2183,78 @@ impl App {
         }
     }
 
-    /// Right-click menu for empty space (toolbar, bars, page background).
-    fn bg_menu(&mut self, resp: &egui::Response) {
+    /// Right-click menu for empty space (toolbar, bars, page background):
+    /// the settings of that element, then the view resets.
+    fn bg_menu(&mut self, resp: &egui::Response, items: &[(SetTarget, &str)]) {
         let has_last = !self.view_hist.is_empty();
         let mut act = None;
-        resp.context_menu(|ui| act = view_menu_items(ui, has_last));
+        resp.context_menu(|ui| act = pick_menu(ui, items, has_last));
         if let Some(a) = act {
-            self.view_action(a);
+            self.run_pick(a);
         }
+    }
+
+    fn run_pick(&mut self, p: Pick) {
+        match p {
+            Pick::Set(t) => self.go_setting(t),
+            Pick::View(v) => self.view_action(v),
+        }
+    }
+
+    /// Open Settings at one option and highlight it.
+    fn go_setting(&mut self, t: SetTarget) {
+        self.settings_open = true;
+        self.settings_focus = Some(t);
+        self.focus_scroll = true;
+        match t {
+            SetTarget::Color(f) => {
+                self.editing_color = Some(f);
+                self.wheel_state = None;
+            }
+            SetTarget::CardLine => {
+                self.editing_color = Some(ColorField::CardLine);
+                self.wheel_state = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// Settings of the page background for the current view.
+    fn page_items(&self) -> Vec<(SetTarget, &'static str)> {
+        let mut v = vec![(SetTarget::Color(ColorField::PageBg), "Page background colour…"), (SetTarget::Order, "Order of fonts…")];
+        if self.s.view == "list" {
+            v.push((SetTarget::Separators, "Row separators…"));
+        }
+        v.push((SetTarget::Theme, "Theme (light / dark)…"));
+        v
+    }
+
+    /// End of a highlightable block in Settings: outline it when it is the
+    /// option chosen from a right-click menu, and scroll to it once.
+    fn hl_end(&mut self, ui: &egui::Ui, start: (egui::layers::ShapeIdx, f32), targets: &[SetTarget]) {
+        let Some(t) = self.settings_focus else { return };
+        if !targets.contains(&t) {
+            return;
+        }
+        let bottom = (ui.cursor().min.y - ui.spacing().item_spacing.y).max(start.1 + 4.0);
+        let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), start.1..=bottom).expand(4.0);
+        let v = ui.visuals();
+        ui.painter().set(start.0, egui::Shape::rect_filled(r, 4.0, v.selection.bg_fill.gamma_multiply(0.3)));
+        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, v.selection.stroke.color), egui::StrokeKind::Outside);
+        if self.focus_scroll {
+            ui.scroll_to_rect(r, Some(egui::Align::Center));
+            self.focus_scroll = false;
+        }
+    }
+
+    /// Open this Settings section if a right-click jump points into it.
+    fn force_open(&self, targets: &[SetTarget]) -> Option<bool> {
+        (self.focus_scroll && self.settings_focus.is_some_and(|t| targets.contains(&t))).then_some(true)
     }
 
     /// Right-click menu of the preview box: pick a preview text.
     fn preview_menu(&mut self, resp: &egui::Response) {
-        let (mut auto, mut undo) = (false, false);
+        let mut go = false;
         resp.context_menu(|ui| {
             ui.weak("Preview text");
             let def = self.s.default_preview;
@@ -2114,12 +2272,6 @@ impl App {
                 }
             }
             ui.separator();
-            if ui.button("Auto size").on_hover_text("Fit the preview text to the column width").clicked() {
-                auto = true;
-            }
-            if ui.add_enabled(self.auto_undo.is_some(), egui::Button::new("Undo auto size")).clicked() {
-                undo = true;
-            }
             if ui.button("Reset to default text").clicked() {
                 pick = Some(self.s.default_preview_text());
             }
@@ -2132,22 +2284,16 @@ impl App {
                 ui.close();
             }
             if ui.button("Preview texts in Settings…").clicked() {
-                self.settings_open = true;
+                go = true;
                 ui.close();
             }
             if let Some(t) = pick {
                 self.s.preview_text = t;
                 ui.close();
             }
-            if auto || undo {
-                ui.close();
-            }
         });
-        if auto {
-            self.auto_size();
-        }
-        if undo {
-            self.undo_auto();
+        if go {
+            self.go_setting(SetTarget::PreviewTexts);
         }
     }
 
@@ -2190,8 +2336,8 @@ impl App {
     }
 
     /// Choose columns and size together: as many columns as possible while
-    /// the preview text, at a readable size (24 px or more), still fits one
-    /// column for most typefaces shown (3 in 4 fit without being cut).
+    /// the preview text, at a readable size for this window, still fits one
+    /// column for 9 in 10 of the typefaces shown.
     fn auto_size(&mut self) {
         if self.last_view_w < 100.0 {
             return;
@@ -2199,7 +2345,7 @@ impl App {
         let text = self.preview_eff();
         let order = self.display_order();
         let mut ws: Vec<f32> = Vec::new();
-        for &i in order.iter().take(80) {
+        for &i in order.iter().take(120) {
             let f = &self.faces[i];
             let (path, fi, coords) = (f.path().to_path_buf(), f.key.face_index, f.meta.coords.clone());
             if let Some(d) = self.store.get(&path) {
@@ -2212,14 +2358,17 @@ impl App {
             return;
         }
         ws.sort_by(|a, b| a.total_cmp(b));
-        let em = ws[(ws.len() * 3 / 4).min(ws.len() - 1)];
-        const MIN_PX: f32 = 24.0;
-        const MAX_PX: f32 = 72.0;
+        // Size for 9 in 10 typefaces; the readable minimum and the maximum
+        // grow with the window (about 27 / 74 px on a 1920-point-wide view).
+        let em = ws[(ws.len() * 9 / 10).min(ws.len() - 1)];
+        let view_w = self.last_view_w;
+        let min_px = (view_w / 72.0).clamp(16.0, 44.0);
+        let max_px = (view_w / 26.0).clamp(40.0, 100.0);
         let fit = |cols: usize| ((self.text_w_for(cols) - 4.0) / em).floor();
         let (cols, px) = (1..=8usize)
             .rev()
-            .find(|&c| fit(c) >= MIN_PX)
-            .map(|c| (c, fit(c).min(MAX_PX)))
+            .find(|&c| fit(c) >= min_px)
+            .map(|c| (c, fit(c).min(max_px)))
             .unwrap_or((1, fit(1).clamp(8.0, 160.0)));
         if px == self.s.preview_px && cols == self.s.columns as usize {
             return;
@@ -2608,10 +2757,16 @@ impl App {
         if !open {
             self.settings_open = false;
         }
+        if !self.settings_open {
+            self.settings_focus = None;
+            self.focus_scroll = false;
+        }
     }
 
     fn settings_display(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        egui::CollapsingHeader::new("Display").default_open(true).show(ui, |ui| {
+        let force = self.force_open(&[SetTarget::Theme, SetTarget::Order, SetTarget::FontNames, SetTarget::FamilyNames, SetTarget::PreviewTexts, SetTarget::PerCategoryCard, SetTarget::Separators]);
+        egui::CollapsingHeader::new("Display").default_open(true).open(force).show(ui, |ui| {
+            let h = hl_begin(ui);
             ui.horizontal(|ui| {
                 ui.label("Theme");
                 let before = self.s.theme;
@@ -2622,6 +2777,8 @@ impl App {
                     self.apply_theme(ctx);
                 }
             });
+            self.hl_end(ui, h, &[SetTarget::Theme]);
+            let h = hl_begin(ui);
             ui.horizontal(|ui| {
                 ui.label("Order");
                 let before = self.s.sort;
@@ -2632,6 +2789,8 @@ impl App {
                     self.dirty = true;
                 }
             });
+            self.hl_end(ui, h, &[SetTarget::Order]);
+            let h = hl_begin(ui);
             ui.horizontal(|ui| {
                 ui.label("Font-name contrast");
                 ui.add(egui::Slider::new(&mut self.s.label_contrast, 0..=100).suffix("%"))
@@ -2640,6 +2799,14 @@ impl App {
                     ui.weak("(names are hidden by the eye button right now)");
                 }
             });
+            self.hl_end(ui, h, &[SetTarget::FontNames]);
+            let h = hl_begin(ui);
+            ui.horizontal(|ui| {
+                ui.label("Family-name transparency");
+                ui.add(egui::Slider::new(&mut self.s.family_transparency, 0..=100).suffix("%"))
+                    .on_hover_text("How faint the font-family name and count at the top of each card are. 0% = solid, 100% = invisible. Default 60%.");
+            });
+            self.hl_end(ui, h, &[SetTarget::FamilyNames]);
             ui.horizontal(|ui| {
                 ui.label("View");
                 for (id, name) in typorust::settings::VIEWS {
@@ -2647,6 +2814,7 @@ impl App {
                 }
             });
             ui.add_space(4.0);
+            let h = hl_begin(ui);
             ui.label("Preview texts").on_hover_text("Right-click the preview box to switch between them. An empty preview box uses the default.");
             let def = self.s.default_preview;
             let builtin = typorust::settings::PREVIEW_TEXTS.len();
@@ -2694,14 +2862,34 @@ impl App {
             if let Some(t) = use_now {
                 self.s.preview_text = t;
             }
+            let mut view_act = None;
+            ui.horizontal(|ui| {
+                if ui.button("Reset to default text").on_hover_text("Puts the default preview text (the selected one above) in the preview box").clicked() {
+                    self.s.preview_text = self.s.default_preview_text();
+                }
+                if ui.add_enabled(!self.view_hist.is_empty(), egui::Button::new("Reset to last view")).on_hover_text("Back to the view before the last change").clicked() {
+                    view_act = Some(ViewAct::Last);
+                }
+                if ui.button("Reset to default view").on_hover_text("Cards, All fonts, 3 columns, 28 px, A–Z, names shown, default preview text").clicked() {
+                    view_act = Some(ViewAct::Default);
+                }
+            });
+            if let Some(a) = view_act {
+                self.view_action(a);
+            }
+            self.hl_end(ui, h, &[SetTarget::PreviewTexts]);
             ui.add_space(4.0);
+            let h = hl_begin(ui);
             ui.horizontal(|ui| {
                 ui.label("Categories view: typefaces per card");
                 if ui.add(egui::DragValue::new(&mut self.s.category_card_count).range(1..=20)).on_hover_text("How many sample typefaces each category card shows (default 5). Saved automatically.").changed() {
                     self.dirty = true;
                 }
             });
+            self.hl_end(ui, h, &[SetTarget::PerCategoryCard]);
+            let h = hl_begin(ui);
             ui.checkbox(&mut self.s.show_separators, "Subtle row separators (List view)");
+            self.hl_end(ui, h, &[SetTarget::Separators]);
             if ui.checkbox(&mut self.s.system_in_views, "Show system fonts inside the category views too")
                 .on_hover_text("Off: Windows system fonts only appear in \"All fonts\" and \"System Fonts\".")
                 .changed()
@@ -2712,17 +2900,27 @@ impl App {
     }
 
     fn settings_colors(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        egui::CollapsingHeader::new("Colors and cards").default_open(true).show(ui, |ui| {
+        let color_targets = [
+            SetTarget::Color(ColorField::PageBg),
+            SetTarget::Color(ColorField::CardBg),
+            SetTarget::Color(ColorField::CardLine),
+            SetTarget::Color(ColorField::ToolbarBg),
+            SetTarget::CardLine,
+        ];
+        let force = self.force_open(&color_targets);
+        egui::CollapsingHeader::new("Colors and cards").default_open(true).open(force).show(ui, |ui| {
             let dark = ctx.global_style().visuals.dark_mode;
             ui.weak(format!(
                 "Editing the {} theme's colours (each theme keeps its own). Changes apply live and are saved automatically.",
                 if dark { "dark" } else { "light" }
             ));
+            let h = hl_begin(ui);
             ui.horizontal(|ui| {
                 ui.label("Card line width");
                 ui.add(egui::Slider::new(&mut self.s.card_line_width, 0.0..=6.0).step_by(0.5).fixed_decimals(1).suffix(" px"))
                     .on_hover_text("Outline around cards in the Cards and Categories views. 0 = no line.");
             });
+            self.hl_end(ui, h, &[SetTarget::CardLine]);
             ui.horizontal(|ui| {
                 if ui.button("Black page, white cards, no line").on_hover_text("Light theme: black background with white cards. Dark theme: the reverse (white background, black cards). Card line off.").clicked() {
                     self.s.colors_light.page_bg = Some([0, 0, 0]);
@@ -2746,6 +2944,7 @@ impl App {
                 ColorField::ToolbarBg => resolved.toolbar,
             };
             let f = self.editing_color.unwrap_or(ColorField::PageBg);
+            let h = hl_begin(ui);
             ui.horizontal_top(|ui| {
                 // Left: which colour to edit.
                 ui.vertical(|ui| {
@@ -2803,6 +3002,7 @@ impl App {
                     });
                 }));
             });
+            self.hl_end(ui, h, &color_targets);
         });
     }
 
@@ -2834,7 +3034,9 @@ impl App {
     }
 
     fn settings_keys(&mut self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new("Keyboard shortcuts").default_open(true).show(ui, |ui| {
+        let force = self.force_open(&[SetTarget::Shortcuts]);
+        egui::CollapsingHeader::new("Keyboard shortcuts").default_open(true).open(force).show(ui, |ui| {
+            let h = hl_begin(ui);
             egui::Grid::new("keys").num_columns(2).spacing([24.0, 5.0]).show(ui, |ui| {
                 let row = |ui: &mut egui::Ui, k: &str, v: &str| {
                     ui.strong(k);
@@ -2888,6 +3090,7 @@ impl App {
                 row(ui, "Esc", "Close details or Settings");
             });
             ui.weak("Keys without Ctrl or Alt (- = Shift+1 Space arrows …) work whenever you are not typing in a text box.");
+            self.hl_end(ui, h, &[SetTarget::Shortcuts]);
         });
     }
 
@@ -3354,6 +3557,7 @@ enum MenuAction {
     ToggleMark,
     Glyphs,
     View(ViewAct),
+    Setting(SetTarget),
 }
 
 #[derive(Clone, Copy)]
@@ -3382,7 +3586,7 @@ fn view_menu_items(ui: &mut egui::Ui, has_last: bool) -> Option<ViewAct> {
     a
 }
 
-fn face_menu(ui: &mut egui::Ui, cats: &[(String, String)], has_manual: bool, in_temp: bool, marked: bool, has_last: bool) -> Option<MenuAction> {
+fn face_menu(ui: &mut egui::Ui, cats: &[(String, String)], has_manual: bool, in_temp: bool, marked: bool, has_last: bool, settings: &[(SetTarget, &'static str)]) -> Option<MenuAction> {
     let mut a = None;
     if in_temp && ui.button(egui::RichText::new(if marked { "Unmark for install" } else { "Mark for install" }).strong()).clicked() {
         a = Some(MenuAction::ToggleMark);
@@ -3422,6 +3626,14 @@ fn face_menu(ui: &mut egui::Ui, cats: &[(String, String)], has_manual: bool, in_
         }
     }
     ui.separator();
+    for (t, label) in settings {
+        if ui.button(*label).on_hover_text("Opens Settings at this option").clicked() {
+            a = Some(MenuAction::Setting(*t));
+        }
+    }
+    if !settings.is_empty() {
+        ui.separator();
+    }
     if let Some(v) = view_menu_items(ui, has_last) {
         a = Some(MenuAction::View(v));
     }
@@ -3496,7 +3708,7 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 let bg = ui.interact(ui.max_rect(), egui::Id::unique("toolbar_bg"), Sense::click());
                 self.toolbar(ui);
-                self.bg_menu(&bg);
+                self.bg_menu(&bg, &[(SetTarget::Color(ColorField::ToolbarBg), "Toolbar colour…"), (SetTarget::Theme, "Theme (light / dark)…"), (SetTarget::Shortcuts, "Keyboard shortcuts…")]);
             });
         if self.temp.is_some() {
             egui::Panel::top("tempbar")
@@ -3504,7 +3716,7 @@ impl eframe::App for App {
                 .show(ui, |ui| {
                     let bg = ui.interact(ui.max_rect(), egui::Id::unique("tempbar_bg"), Sense::click());
                     self.temp_bar(ui);
-                    self.bg_menu(&bg);
+                    self.bg_menu(&bg, &[(SetTarget::Color(ColorField::ToolbarBg), "Bar colour…")]);
                 });
         }
         if self.dirty {
@@ -3515,7 +3727,8 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 let bg = ui.interact(ui.max_rect(), egui::Id::unique("page_bg"), Sense::click());
                 self.main_view(ui);
-                self.bg_menu(&bg);
+                let items = self.page_items();
+                self.bg_menu(&bg, &items);
             });
         self.track_view(&ctx);
         self.details_window(&ctx);

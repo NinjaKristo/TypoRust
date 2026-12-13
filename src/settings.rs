@@ -71,6 +71,8 @@ pub struct Settings {
     pub vision: VisionSettings,
     /// Contrast of the font-name labels, 0 (invisible) ..= 100 (full).
     pub label_contrast: u8,
+    /// Transparency of the font-family name and count on cards, 0 ..= 100 %.
+    pub family_transparency: u8,
     /// Font names hidden (eye button); `label_contrast` is kept for showing again.
     pub names_hidden: bool,
     /// Shortcut that toggles `names_hidden`, e.g. "Ctrl+Shift+Backslash".
@@ -114,6 +116,7 @@ impl Default for Settings {
             system_in_views: false,
             vision: VisionSettings::default(),
             label_contrast: 12,
+            family_transparency: 60,
             names_hidden: false,
             hide_names_shortcut: DEFAULT_HIDE_NAMES_SHORTCUT.into(),
             view: "cards".into(),
@@ -252,6 +255,7 @@ impl Settings {
             self.card_line_width = 0.0;
         }
         self.category_card_count = self.category_card_count.clamp(1, 50);
+        self.family_transparency = self.family_transparency.min(100);
         // Built-in preview texts always come first; your own follow. The
         // chosen default is kept by its text, so new built-ins don't move it.
         let def_text = self
