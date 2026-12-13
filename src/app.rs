@@ -68,7 +68,6 @@ struct TexKey {
     max_w: u32,
     /// Background and ink the edges were tuned for.
     edge: [u8; 6],
-    ring: u8,
 }
 
 struct TexEntry {
@@ -101,10 +100,9 @@ fn specimen(
     max_w_phys: usize,
     may_render: bool,
     (bg, ink): (Color32, Color32),
-    ring: u8,
 ) -> Option<Spec> {
     let edge = [bg.r(), bg.g(), bg.b(), ink.r(), ink.g(), ink.b()];
-    let tk = TexKey { face: f.key.clone(), text: hash_str(text), px: px_phys as u32, max_w: max_w_phys as u32, edge, ring };
+    let tk = TexKey { face: f.key.clone(), text: hash_str(text), px: px_phys as u32, max_w: max_w_phys as u32, edge };
     if !cache.contains_key(&tk) {
         if !may_render {
             return None;
@@ -120,7 +118,6 @@ fn specimen(
         });
         let mut img = img.unwrap_or_default();
         typorust::render::apply_edge_lut(&mut img.rgba, &typorust::render::edge_lut([edge[0], edge[1], edge[2]], [edge[3], edge[4], edge[5]]));
-        typorust::render::edge_ring(&mut img.rgba, img.width, img.height, ring);
         let (w, h) = (img.width.max(1), img.height.max(1));
         let ci = if img.rgba.is_empty() {
             egui::ColorImage::new([1, 1], vec![Color32::TRANSPARENT])
@@ -435,7 +432,6 @@ pub struct App {
     /// Theme last handed to egui (the setting can change from several places).
     applied_theme: Option<Theme>,
     /// Which drawing engine this run started with.
-    running_directx: bool,
     /// Setting shown highlighted in Settings (from a right-click menu), and
     /// whether Settings still has to scroll to it.
     settings_focus: Option<SetTarget>,
@@ -461,7 +457,6 @@ enum SetTarget {
     Separators,
     Shortcuts,
     PreviewTexts,
-    EdgeRing,
 }
 
 /// What a right-click menu on a card, bar or the page chose.
@@ -606,7 +601,6 @@ impl App {
             view_changing: None,
             new_preview: String::new(),
             applied_theme: None,
-            running_directx: cc.wgpu_render_state.is_some(),
             settings_focus: None,
             focus_scroll: false,
             last_text_w: 0.0,
@@ -1531,7 +1525,7 @@ impl App {
             ui.painter().rect_filled(rect.shrink(1.0), 0.0, cc.mark_fill);
         }
         let may = cc.frame_start.elapsed().as_secs_f32() * 1000.0 < RENDER_BUDGET_MS;
-        let spec = specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, &ctx, f, &cc.text, cc.px_phys, max_w_phys, may, (cc.surface, cc.ink), self.s.edge_ring);
+        let spec = specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, &ctx, f, &cc.text, cc.px_phys, max_w_phys, may, (cc.surface, cc.ink));
         let spec_rect = Rect::from_min_size(rect.min + Vec2::splat(PAD), Vec2::new(rect.width() - PAD * 2.0, cc.spec_h));
         let mut used_sample = false;
         match &spec {
@@ -1807,7 +1801,6 @@ impl App {
             (SetTarget::Color(ColorField::CardBg), "Card background colour…"),
             (SetTarget::CardLine, "Card line…"),
             (SetTarget::FamilyNames, "Family-name contrast…"),
-            (SetTarget::EdgeRing, "Monitor halo fix…"),
         ];
         let has_last = !self.view_hist.is_empty();
         let mut card_pick: Option<Pick> = None;
@@ -1907,7 +1900,6 @@ impl App {
             (SetTarget::Color(ColorField::CardBg), "Card background colour…"),
             (SetTarget::CardLine, "Card line…"),
             (SetTarget::FamilyNames, "Category-name contrast…"),
-            (SetTarget::EdgeRing, "Monitor halo fix…"),
             (SetTarget::PerCategoryCard, "Typefaces per card…"),
         ];
         let has_last = !self.view_hist.is_empty();
@@ -2547,7 +2539,6 @@ impl App {
     }
 
     fn glyph_window(&mut self, ctx: &egui::Context) {
-        let ring = self.s.edge_ring;
         let Some(gv) = &mut self.glyph_view else { return };
         let mut open = true;
         let screen = ctx.content_rect();
@@ -2656,8 +2647,7 @@ impl App {
                                             None => (1, vec![0]),
                                         };
                                         let lut = typorust::render::edge_lut([cell_bg.r(), cell_bg.g(), cell_bg.b()], [ink.r(), ink.g(), ink.b()]);
-                                        let mut rgba: Vec<u8> = alpha.iter().flat_map(|&a| [255, 255, 255, lut[a as usize]]).collect();
-                                        typorust::render::edge_ring(&mut rgba, size, size, ring);
+                                        let rgba: Vec<u8> = alpha.iter().flat_map(|&a| [255, 255, 255, lut[a as usize]]).collect();
                                         let t = ui.ctx().load_texture(format!("glyph{}:{}", g.id, cell_phys), egui::ColorImage::from_rgba_unmultiplied([size, size], &rgba), egui::TextureOptions::LINEAR);
                                         tex.insert(key, t);
                                     }
@@ -2890,7 +2880,7 @@ impl App {
     }
 
     fn settings_display(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let force = self.force_open(&[SetTarget::Theme, SetTarget::Order, SetTarget::FontNames, SetTarget::FamilyNames, SetTarget::EdgeRing, SetTarget::PreviewTexts, SetTarget::PerCategoryCard, SetTarget::Separators]);
+        let force = self.force_open(&[SetTarget::Theme, SetTarget::Order, SetTarget::FontNames, SetTarget::FamilyNames, SetTarget::PreviewTexts, SetTarget::PerCategoryCard, SetTarget::Separators]);
         egui::CollapsingHeader::new("Display").default_open(true).open(force).show(ui, |ui| {
             let h = hl_begin(ui);
             ui.horizontal(|ui| {
@@ -2931,28 +2921,6 @@ impl App {
                     .on_hover_text("How strongly the font-family name and count at the top of each card stand out. 0% = invisible, 100% = full black (or white on dark cards). Default 10%.");
             });
             self.hl_end(ui, h, &[SetTarget::FamilyNames]);
-            let h = hl_begin(ui);
-            ui.horizontal(|ui| {
-                ui.label("Monitor halo fix");
-                let before = self.s.edge_ring;
-                ui.add(egui::Slider::new(&mut self.s.edge_ring, 0..=100).suffix("%"))
-                    .on_hover_text("Many monitors sharpen the picture, which puts a light fringe around dark letters on coloured cards (or a dark fringe around light letters). This adds a faint ring that cancels it. Raise it until the fringe disappears on your screen. Default 0% (off).");
-                if before != self.s.edge_ring {
-                    if let Some(gv) = &mut self.glyph_view {
-                        gv.tex.clear();
-                    }
-                }
-            });
-            self.hl_end(ui, h, &[SetTarget::EdgeRing]);
-            ui.horizontal(|ui| {
-                ui.label("Drawing");
-                ui.selectable_value(&mut self.s.directx, false, "OpenGL");
-                ui.selectable_value(&mut self.s.directx, true, "DirectX")
-                    .on_hover_text("If letters show a glow or fringe that other programs don't have, try DirectX: some graphics drivers apply game effects (sharpening, FXAA, filters) to OpenGL programs. Takes effect after restarting TypoRust.");
-                if self.s.directx != self.running_directx {
-                    ui.weak("(restart TypoRust to switch)");
-                }
-            });
             ui.horizontal(|ui| {
                 ui.label("View");
                 for (id, name) in typorust::settings::VIEWS {
@@ -3580,7 +3548,7 @@ impl App {
                     let f = &self.faces[i];
                     let ai = f.ai.as_ref().unwrap();
                     let may = frame_start.elapsed().as_secs_f32() * 1000.0 < RENDER_BUDGET_MS;
-                    match specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, ctx, f, THUMB_TEXT, (22.0 * ppp).round(), (220.0 * ppp) as usize, may, (ui.visuals().panel_fill, ink), self.s.edge_ring) {
+                    match specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, ctx, f, THUMB_TEXT, (22.0 * ppp).round(), (220.0 * ppp) as usize, may, (ui.visuals().panel_fill, ink)) {
                         Some(sp) => {
                             ui.add(egui::Image::new((sp.id, Vec2::new(sp.size[0] as f32 / ppp, sp.size[1] as f32 / ppp))).tint(ink));
                         }

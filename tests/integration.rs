@@ -590,20 +590,3 @@ fn light_text_edges_are_lifted_dark_text_left_alone() {
     let dark = edge_lut([255, 200, 120], [18, 18, 18]);
     assert!((0..256).all(|i| dark[i] as usize == i));
 }
-
-#[test]
-fn monitor_halo_fix_adds_a_faint_ring_outside_letters() {
-    use typorust::render::edge_ring;
-    // 9x1 image: one solid white pixel in the middle.
-    let mut img = vec![0u8; 9 * 3 * 4];
-    let mid = (9 + 4) * 4;
-    img[mid..mid + 4].copy_from_slice(&[255, 255, 255, 255]);
-    let before = img.clone();
-    edge_ring(&mut img, 9, 3, 0);
-    assert_eq!(img, before, "0% changes nothing");
-    edge_ring(&mut img, 9, 3, 100);
-    assert_eq!(img[mid + 3], 255, "the letter itself is untouched");
-    let next = img[mid + 4 + 3];
-    assert!(next > 0 && next < 160, "ring next to it: {next}");
-    assert_eq!(img[(9 + 0) * 4 + 3], 0, "nothing far away");
-}

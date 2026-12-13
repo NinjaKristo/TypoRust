@@ -74,12 +74,6 @@ pub struct Settings {
     /// Contrast of the font-family name and count on cards, 0 (invisible)
     /// ..= 100 (full), like `label_contrast`.
     pub family_contrast: u8,
-    /// Faint ring around letters that cancels monitor sharpening halos, 0 ..= 100 %.
-    #[serde(default)]
-    pub edge_ring: u8,
-    /// Draw with DirectX (wgpu) instead of OpenGL. Takes effect after a restart.
-    #[serde(default)]
-    pub directx: bool,
     /// Older name of the setting above (stored inverted); read once, then dropped.
     #[serde(skip_serializing)]
     pub family_transparency: Option<u8>,
@@ -127,8 +121,6 @@ impl Default for Settings {
             vision: VisionSettings::default(),
             label_contrast: DEFAULT_LABEL_CONTRAST,
             family_contrast: DEFAULT_FAMILY_CONTRAST,
-            edge_ring: 0,
-            directx: false,
             family_transparency: None,
             names_hidden: true,
             hide_names_shortcut: DEFAULT_HIDE_NAMES_SHORTCUT.into(),
@@ -278,7 +270,6 @@ impl Settings {
             self.family_contrast = 100 - t.min(100);
         }
         self.family_contrast = self.family_contrast.min(100);
-        self.edge_ring = self.edge_ring.min(100);
         // Built-in preview texts always come first; your own follow. The
         // chosen default is kept by its text, so new built-ins don't move it.
         let def_text = self
