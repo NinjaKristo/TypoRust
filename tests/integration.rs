@@ -575,3 +575,17 @@ fn family_name_setting_is_contrast_like_font_names() {
     assert_eq!(d.theme, typorust::settings::Theme::Dark);
     assert_eq!(d.columns, 3);
 }
+
+#[test]
+fn light_text_edges_are_lifted_dark_text_left_alone() {
+    use typorust::render::edge_lut;
+    // White text on a dark green card: half-covered edge pixels get more ink
+    // so they don't read as a dark rim.
+    let light = edge_lut([56, 85, 54], [238, 238, 238]);
+    assert_eq!((light[0], light[255]), (0, 255));
+    assert!(light[128] > 150, "edge alpha {}", light[128]);
+    assert!(light.windows(2).all(|w| w[0] <= w[1]));
+    // Dark text on a light card keeps plain coverage.
+    let dark = edge_lut([255, 200, 120], [18, 18, 18]);
+    assert!((0..256).all(|i| dark[i] as usize == i));
+}

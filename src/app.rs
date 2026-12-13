@@ -33,6 +33,8 @@ struct CellCtx {
     text: String,
     px_phys: f32,
     ink: Color32,
+    /// Colour the specimens sit on (cards, or the page in list view).
+    surface: Color32,
     label_color: Color32,
     sel_color: Color32,
     mark_fill: Color32,
@@ -64,6 +66,8 @@ struct TexKey {
     text: u64,
     px: u32,
     max_w: u32,
+    /// Background and ink the edges were tuned for.
+    edge: [u8; 6],
 }
 
 struct TexEntry {
@@ -95,8 +99,10 @@ fn specimen(
     px_phys: f32,
     max_w_phys: usize,
     may_render: bool,
+    (bg, ink): (Color32, Color32),
 ) -> Option<Spec> {
-    let tk = TexKey { face: f.key.clone(), text: hash_str(text), px: px_phys as u32, max_w: max_w_phys as u32 };
+    let edge = [bg.r(), bg.g(), bg.b(), ink.r(), ink.g(), ink.b()];
+    let tk = TexKey { face: f.key.clone(), text: hash_str(text), px: px_phys as u32, max_w: max_w_phys as u32, edge };
     if !cache.contains_key(&tk) {
         if !may_render {
             return None;
@@ -110,7 +116,8 @@ fn specimen(
                 coords: &f.meta.coords,
             })
         });
-        let img = img.unwrap_or_default();
+        let mut img = img.unwrap_or_default();
+        typorust::render::apply_edge_lut(&mut img.rgba, &typorust::render::edge_lut([edge[0], edge[1], edge[2]], [edge[3], edge[4], edge[5]]));
         let (w, h) = (img.width.max(1), img.height.max(1));
         let ci = if img.rgba.is_empty() {
             egui::ColorImage::new([1, 1], vec![Color32::TRANSPARENT])
@@ -1471,6 +1478,7 @@ impl App {
             text: self.preview_eff(),
             px_phys: (self.s.preview_px * ppp).round().max(4.0),
             ink: ink_on(surface),
+            surface,
             label_color: self.label_color_on(surface),
             sel_color: ui.visuals().selection.stroke.color,
             mark_fill: ui.visuals().selection.bg_fill.gamma_multiply(0.45),
@@ -1510,7 +1518,7 @@ impl App {
             ui.painter().rect_filled(rect.shrink(1.0), 0.0, cc.mark_fill);
         }
         let may = cc.frame_start.elapsed().as_secs_f32() * 1000.0 < RENDER_BUDGET_MS;
-        let spec = specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, &ctx, f, &cc.text, cc.px_phys, max_w_phys, may);
+        let spec = specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, &ctx, f, &cc.text, cc.px_phys, max_w_phys, may, (cc.surface, cc.ink));
         let spec_rect = Rect::from_min_size(rect.min + Vec2::splat(PAD), Vec2::new(rect.width() - PAD * 2.0, cc.spec_h));
         let mut used_sample = false;
         match &spec {
@@ -2619,7 +2627,8 @@ impl App {
                                             Some(i) => (i.size, i.alpha),
                                             None => (1, vec![0]),
                                         };
-                                        let rgba: Vec<u8> = alpha.iter().flat_map(|&a| [255, 255, 255, a]).collect();
+                                        let lut = typorust::render::edge_lut([cell_bg.r(), cell_bg.g(), cell_bg.b()], [ink.r(), ink.g(), ink.b()]);
+                                        let rgba: Vec<u8> = alpha.iter().flat_map(|&a| [255, 255, 255, lut[a as usize]]).collect();
                                         let t = ui.ctx().load_texture(format!("glyph{}:{}", g.id, cell_phys), egui::ColorImage::from_rgba_unmultiplied([size, size], &rgba), egui::TextureOptions::LINEAR);
                                         tex.insert(key, t);
                                     }
@@ -3520,7 +3529,7 @@ impl App {
                     let f = &self.faces[i];
                     let ai = f.ai.as_ref().unwrap();
                     let may = frame_start.elapsed().as_secs_f32() * 1000.0 < RENDER_BUDGET_MS;
-                    match specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, ctx, f, THUMB_TEXT, (22.0 * ppp).round(), (220.0 * ppp) as usize, may) {
+                    match specimen(&mut self.store, &mut self.renderer, &mut self.tex, self.frame_no, ctx, f, THUMB_TEXT, (22.0 * ppp).round(), (220.0 * ppp) as usize, may, (ui.visuals().panel_fill, ink)) {
                         Some(sp) => {
                             ui.add(egui::Image::new((sp.id, Vec2::new(sp.size[0] as f32 / ppp, sp.size[1] as f32 / ppp))).tint(ink));
                         }

@@ -389,3 +389,47 @@ fn script_runs(text: &str, rtl_para: bool) -> Vec<(String, Script, bool)> {
     }
     runs
 }
+
+fn srgb_to_linear(v: f32) -> f32 {
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+fn linear_to_srgb(v: f32) -> f32 {
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+/// Edge correction for text of colour `ink` drawn on `bg` (sRGB).
+///
+/// The screen mixes a glyph's soft edge pixels with the background as plain
+/// averages of sRGB values. For dark text that looks right, but for light
+/// text on a darker or coloured background the mixed edge pixels come out too
+/// dark, which reads as a dark line around every letter. For light text this
+/// table maps glyph coverage to the alpha that gives the brightness real
+/// light mixing would give; dark text is left as it is.
+pub fn edge_lut(bg: [u8; 3], ink: [u8; 3]) -> [u8; 256] {
+    let luma = |c: [u8; 3]| {
+        0.2126 * srgb_to_linear(c[0] as f32 / 255.0) + 0.7152 * srgb_to_linear(c[1] as f32 / 255.0) + 0.0722 * srgb_to_linear(c[2] as f32 / 255.0)
+    };
+    let (bl, il) = (luma(bg), luma(ink));
+    let (bg_s, ink_s) = (linear_to_srgb(bl), linear_to_srgb(il));
+    let mut t = [0u8; 256];
+    for (i, out) in t.iter_mut().enumerate() {
+        let c = i as f32 / 255.0;
+        let a = if il <= bl || ink_s - bg_s < 1e-3 {
+            c
+        } else {
+            (linear_to_srgb(bl + (il - bl) * c) - bg_s) / (ink_s - bg_s)
+        };
+        *out = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
+    }
+    t
+}
+
+/// Apply `edge_lut` to an image of white glyphs (colour glyphs are left alone).
+pub fn apply_edge_lut(rgba: &mut [u8], lut: &[u8; 256]) {
+    for p in rgba.chunks_exact_mut(4) {
+        if p[0] == 255 && p[1] == 255 && p[2] == 255 {
+            p[3] = lut[p[3] as usize];
+        }
+    }
+}
