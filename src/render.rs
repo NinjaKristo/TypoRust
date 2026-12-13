@@ -113,11 +113,10 @@ impl Renderer {
 
     /// Render one line in face `face_index` of `data`.
     pub fn line(&mut self, data: &[u8], face_index: u32, spec: &LineSpec) -> Option<LineImage> {
-        // One line break: draw both lines and stack them.
+        // Line breaks: draw the first line and the rest, and stack them.
         if let Some((top, bottom)) = spec.text.split_once('\n') {
-            let bottom = bottom.replace('\n', " ");
             let a = self.line(data, face_index, &LineSpec { text: top, ..*spec })?;
-            let b = self.line(data, face_index, &LineSpec { text: &bottom, ..*spec })?;
+            let b = self.line(data, face_index, &LineSpec { text: bottom, ..*spec })?;
             let width = a.width.max(b.width);
             let mut img = LineImage {
                 width,

@@ -420,8 +420,10 @@ pub struct App {
     view_changing: Option<std::time::Instant>,
     /// New custom preview text being typed in Settings.
     new_preview: String,
-    /// Width (points) available to one specimen line, from the last frame.
+    /// Width (points) available to one specimen line, and the width of the
+    /// whole view, from the last frame.
     last_text_w: f32,
+    last_view_w: f32,
     /// Size before and after the last automatic sizing, for its Undo.
     auto_undo: Option<(f32, f32)>,
 }
@@ -503,6 +505,7 @@ impl App {
             view_changing: None,
             new_preview: String::new(),
             last_text_w: 0.0,
+            last_view_w: 0.0,
             auto_undo: None,
             eyedrop: None,
         };
@@ -535,6 +538,9 @@ impl App {
             Theme::Light => egui::ThemePreference::Light,
             Theme::Dark => egui::ThemePreference::Dark,
         });
+        // egui paints a fade in the page colour over the edges of scroll
+        // areas; over coloured cards it shows as a haze around the letters.
+        ctx.all_styles_mut(|st| st.spacing.scroll.fade.strength = 0.0);
     }
 
     /// Library faces, whether or not a temporary view is showing.
@@ -1104,13 +1110,20 @@ impl App {
             }
             let w = (ui.available_width() - 66.0 - 112.0 - if self.back.is_some() && self.s.view != "categories" { 100.0 } else { 0.0 }).max(80.0);
             let def = self.s.default_preview_text();
-            let pv = ui
-                .add(egui::TextEdit::multiline(&mut self.s.preview_text).hint_text(def).desired_rows(1).desired_width(w))
-                .on_hover_text("Preview text. Enter adds one line break (two lines at most). Right-click for other texts and Auto size; leave it empty for the default.");
-            if self.s.preview_text.matches('\n').count() > 1 {
-                if let Some((a, b)) = self.s.preview_text.split_once('\n') {
-                    self.s.preview_text = format!("{a}\n{}", b.replace('\n', ""));
-                }
+            // Up to 6 lines; the box shows 2 and scrolls (wheel or arrow keys).
+            let two_rows = ui.fonts_mut(|f| f.row_height(&egui::TextStyle::Body.resolve(ui.style()))) * 2.0 + ui.spacing().button_padding.y * 2.0 + 4.0;
+            let pv = egui::ScrollArea::vertical()
+                .id_salt("preview_scroll")
+                .max_height(two_rows)
+                .min_scrolled_height(if self.s.preview_text.contains('\n') { two_rows } else { 0.0 })
+                .auto_shrink([true, true])
+                .show(ui, |ui| {
+                    ui.add(egui::TextEdit::multiline(&mut self.s.preview_text).hint_text(def).desired_rows(1).desired_width(w - 24.0))
+                        .on_hover_text("Preview text. Enter starts a new line (up to 6 lines; the box shows 2, scroll or use the arrow keys). Right-click for other texts and Auto size; leave it empty for the default.")
+                })
+                .inner;
+            if self.s.preview_text.matches('\n').count() > typorust::settings::MAX_BREAKS {
+                self.s.preview_text = typorust::settings::limit_breaks(&self.s.preview_text);
             }
             if pv.lost_focus() && self.s.preview_text.trim().is_empty() {
                 self.s.preview_text = self.s.default_preview_text();
@@ -1558,6 +1571,7 @@ impl App {
     fn grid(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let width = ui.available_width();
+        self.last_view_w = width;
         let cols = self.columns_for(width);
         self.last_cols = cols;
         let cell_w = (width / cols as f32).floor();
@@ -1619,6 +1633,7 @@ impl App {
             return;
         }
         let width = ui.available_width();
+        self.last_view_w = width;
         let view_h = ui.available_height();
         let cols = self.columns_for(width);
         self.last_cols = cols;
@@ -1732,6 +1747,7 @@ impl App {
             return;
         }
         let width = ui.available_width();
+        self.last_view_w = width;
         let cols = self.columns_for(width);
         self.last_cols = cols;
         let (margin, gap) = (CARD_MARGIN, CARD_GAP);
@@ -2086,7 +2102,7 @@ impl App {
             let def = self.s.default_preview;
             let mut pick = None;
             for (i, t) in self.s.preview_texts.iter().enumerate() {
-                let mut label: String = t.chars().take(60).collect();
+                let mut label: String = t.replace('\n', " / ").chars().take(60).collect();
                 if t.chars().count() > 60 {
                     label.push('…');
                 }
@@ -2145,7 +2161,17 @@ impl App {
     }
 
     fn preview_lines(&self) -> f32 {
-        if self.preview_eff().contains('\n') { 2.0 } else { 1.0 }
+        (self.preview_eff().matches('\n').count() + 1) as f32
+    }
+
+    /// Width one specimen line gets with `cols` columns in the current view.
+    fn text_w_for(&self, cols: usize) -> f32 {
+        let w = self.last_view_w;
+        let c = cols as f32;
+        match self.s.view.as_str() {
+            "cards" | "categories" => ((w - CARD_MARGIN * 2.0 - CARD_GAP * (c - 1.0)) / c).floor().max(60.0) - 4.0 - PAD * 2.0,
+            _ => (w / c).floor() - PAD * 2.0,
+        }
     }
 
     /// # button: add or remove 0123456789 at the end of the preview text.
@@ -2163,11 +2189,11 @@ impl App {
         }
     }
 
-    /// Choose the size at which the preview text fills one column for most
-    /// of the typefaces shown (3 in 4 fit without being cut).
+    /// Choose columns and size together: as many columns as possible while
+    /// the preview text, at a readable size (24 px or more), still fits one
+    /// column for most typefaces shown (3 in 4 fit without being cut).
     fn auto_size(&mut self) {
-        let avail = self.last_text_w - 4.0;
-        if avail < 20.0 {
+        if self.last_view_w < 100.0 {
             return;
         }
         let text = self.preview_eff();
@@ -2187,8 +2213,15 @@ impl App {
         }
         ws.sort_by(|a, b| a.total_cmp(b));
         let em = ws[(ws.len() * 3 / 4).min(ws.len() - 1)];
-        let px = (avail / em).floor().clamp(8.0, 160.0);
-        if px == self.s.preview_px {
+        const MIN_PX: f32 = 24.0;
+        const MAX_PX: f32 = 72.0;
+        let fit = |cols: usize| ((self.text_w_for(cols) - 4.0) / em).floor();
+        let (cols, px) = (1..=8usize)
+            .rev()
+            .find(|&c| fit(c) >= MIN_PX)
+            .map(|c| (c, fit(c).min(MAX_PX)))
+            .unwrap_or((1, fit(1).clamp(8.0, 160.0)));
+        if px == self.s.preview_px && cols == self.s.columns as usize {
             return;
         }
         let before = self.s.preview_px;
@@ -2197,6 +2230,7 @@ impl App {
             self.view_hist.push(cur);
         }
         self.s.preview_px = px;
+        self.s.columns = cols as u8;
         self.view_cur = Some(self.snap());
         self.view_changing = None;
         self.auto_undo = Some((before, px));
@@ -2623,7 +2657,7 @@ impl App {
                         set_def = Some(i);
                     }
                     if i < builtin {
-                        ui.label(t.as_str());
+                        ui.label(t.replace('\n', " / "));
                     } else {
                         ui.add(egui::TextEdit::singleline(t).desired_width(420.0));
                     }

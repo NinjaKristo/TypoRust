@@ -539,3 +539,26 @@ fn preview_with_one_line_break_draws_two_lines() {
     let w2 = typorust::render::text_em_width(&d, 0, &[], "font\nHamburg").unwrap();
     assert!((w1 - w2).abs() < 1e-4 && w1 > 3.0 && w1 < 6.0, "{w1} {w2}");
 }
+
+#[test]
+fn preview_allows_five_line_breaks() {
+    use typorust::settings::{limit_breaks, MAX_BREAKS};
+    assert_eq!(limit_breaks("a\nb\nc\nd\ne\nf\ng\nh"), "a\nb\nc\nd\ne\nfgh");
+    assert_eq!(MAX_BREAKS, 5);
+    let Some(d) = winfont("arial.ttf") else { return };
+    let mut r = Renderer::new();
+    let one = r.line(&d, 0, &LineSpec { text: "Hg", sample: "", px: 20.0, max_width: 500, coords: &[] }).unwrap();
+    let three = r.line(&d, 0, &LineSpec { text: "Hg\nHg\nHg", sample: "", px: 20.0, max_width: 500, coords: &[] }).unwrap();
+    assert_eq!(three.height, one.height * 3);
+}
+
+#[test]
+fn old_builtin_preview_text_is_replaced() {
+    let mut s = typorust::settings::Settings::default();
+    s.preview_texts = vec!["ABC.abc!XYZ,xyz?0-1+2=3{4}5[6]7:8;9<>@#$%^&*()".into(), "Mine".into()];
+    s.default_preview = 1;
+    s.migrate();
+    assert_eq!(s.preview_texts[3], "AaBbCcDdEeFf\n0123456789");
+    assert_eq!(s.preview_texts.len(), 5);
+    assert_eq!(s.preview_texts[s.default_preview], "Mine");
+}

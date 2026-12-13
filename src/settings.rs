@@ -135,8 +135,29 @@ pub const PREVIEW_TEXTS: [&str; 4] = [
     "The quick brown fox jumps over the lazy dog.",
     "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
     "Sphinx of black quartz, judge my vow.",
-    "ABC.abc!XYZ,xyz?0-1+2=3{4}5[6]7:8;9<>@#$%^&*()",
+    "AaBbCcDdEeFf\n0123456789",
 ];
+
+/// Built-in texts of earlier versions, replaced by the list above.
+const OLD_PREVIEW_TEXTS: [&str; 1] = ["ABC.abc!XYZ,xyz?0-1+2=3{4}5[6]7:8;9<>@#$%^&*()"];
+
+/// Most line breaks allowed in the preview text (so at most 6 lines).
+pub const MAX_BREAKS: usize = 5;
+
+/// `text` with line breaks after the first `MAX_BREAKS` removed.
+pub fn limit_breaks(text: &str) -> String {
+    let mut n = 0;
+    text.chars()
+        .filter(|&c| {
+            if c == '\n' {
+                n += 1;
+                n <= MAX_BREAKS
+            } else {
+                true
+            }
+        })
+        .collect()
+}
 
 /// Digits added by the # button.
 pub const DIGITS: &str = "0123456789";
@@ -233,19 +254,19 @@ impl Settings {
         self.category_card_count = self.category_card_count.clamp(1, 50);
         // Built-in preview texts always come first; your own follow. The
         // chosen default is kept by its text, so new built-ins don't move it.
-        let def_text = self.preview_texts.get(self.default_preview).cloned();
+        let def_text = self
+            .preview_texts
+            .get(self.default_preview)
+            .map(|t| if OLD_PREVIEW_TEXTS.contains(&t.as_str()) { PREVIEW_TEXTS[3].to_string() } else { t.clone() });
         let own: Vec<String> = self
             .preview_texts
             .iter()
-            .filter(|t| !t.trim().is_empty() && !PREVIEW_TEXTS.contains(&t.as_str()))
+            .filter(|t| !t.trim().is_empty() && !PREVIEW_TEXTS.contains(&t.as_str()) && !OLD_PREVIEW_TEXTS.contains(&t.as_str()))
             .cloned()
             .collect();
         self.preview_texts = PREVIEW_TEXTS.iter().map(|t| t.to_string()).chain(own).collect();
         self.default_preview = def_text.and_then(|t| self.preview_texts.iter().position(|x| *x == t)).unwrap_or(0);
-        // At most one line break in the preview text.
-        if let Some((a, b)) = self.preview_text.split_once('\n') {
-            self.preview_text = format!("{a}\n{}", b.replace('\n', " "));
-        }
+        self.preview_text = limit_breaks(&self.preview_text);
         if self.preview_text.trim().is_empty() {
             self.preview_text = self.default_preview_text();
         }

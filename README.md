@@ -27,9 +27,9 @@
 - **View/Install fonts in a folder or .zip**  in a temp view mode
 - **Batch Install** select singly, whole font family, or shift click grouping, won't lose your selections.
 - **Glyph viewer** every glyph a typeface really draws (English first, other languages on request): right-click → Glyphs…, Alt+click or Ctrl+G
-- **Preview texts** fox/dog pangram, Lorem ipsum, "Sphinx of black quartz…", a capitals/figures/punctuation check (ABC.abc!XYZ,xyz?0-1+2=3…), plus your own; right-click the preview box. An empty box uses the default.
-- **Auto size** button next to px fits the preview text to the column width (Undo / Ctrl+Z goes back); **#** adds 0123456789 to the preview text
-- **Two-line preview** press Enter once in the preview box for a second line
+- **Preview texts** fox/dog pangram, Lorem ipsum, "Sphinx of black quartz…", AaBbCcDdEeFf / 0123456789 on two lines, plus your own; right-click the preview box. An empty box uses the default.
+- **Auto** button next to px picks columns and size together: as many columns as fit the preview text at a readable size (Undo / Ctrl+Z goes back); **#** adds 0123456789 to the preview text
+- **Multi-line preview** up to 6 lines (Enter); the box shows 2 and scrolls
 - **Reset to last view / default view** right-click any empty space
 - **Custom Shortcuts** customize in settings
 - **Custom colors**
