@@ -4,7 +4,7 @@
 
 <h1 align="center">TypoRust</h1>
 
-<h3 align="center">A fast, offline font browser for Windows: the fonts are the interface.</h3>
+<h3 align="center">A fast, offline font browser for Windows.</h3>
 
 <p align="center">
   Font browser for Windows 10 and 11. Installed, or in a folder/zip (with installer)
