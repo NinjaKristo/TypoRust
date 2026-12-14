@@ -41,7 +41,7 @@
     <td align="center"><a href="docs/screenshots/5-settings.png"><img src="docs/screenshots/5-settings.png" width="420" alt="Settings with colour wheel"></a><br><sub>Settings · colour wheel</sub></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/screenshots/6-multiline.png"><img src="docs/screenshots/6-multiline.png" width="420" alt="Cards view with a two-line preview text"></a><br><sub>Cards · multi-line text</sub></td>
+    <td align="center"><a href="docs/screenshots/6-multiline.png"><img src="docs/screenshots/6-multiline.png" width="420" alt="Cards view with a two-line preview text"></a><br><sub>Cards · multi-line Multi-column text</sub></td>
     <td align="center"><a href="docs/screenshots/7-glyphs.png"><img src="docs/screenshots/7-glyphs.png" width="420" alt="Glyph viewer showing every character a typeface draws"></a><br><sub>Glyph viewer</sub></td>
   </tr>
 </table>
