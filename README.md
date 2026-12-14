@@ -7,8 +7,8 @@
 <h3 align="center">A fast, offline font browser for Windows.</h3>
 
 <p align="center">
-  Font browser for Windows 10 and 11. Installed, or in a folder/zip (with installer)
-  Your own preview text, a glyph viewer, categories, batch install, custom colours and themes, and optional local AI tagging/sorting.
+  Font browser for Windows. System Installed fonts, or seperate folder/zip (with installer).
+  Custom preview text, a glyph viewer, categories, batch install, custom colors and themes, and optional local-AI tagging/sorting.
   One <a href="https://github.com/NinjaKristo/TypoRust/releases/latest/download/TypoRust.exe">single exe</a>: no installer, no account, no internet.
 </p>
 
